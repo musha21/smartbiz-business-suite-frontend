@@ -104,6 +104,10 @@ const AnalyticsDashboard = () => {
 
     const [copiedKey, setCopiedKey] = useState(null);
 
+    // AI Rate Limit State
+    const [isAILocked, setIsAILocked] = useState(false);
+    const [aiRateLimitMessage, setAiRateLimitMessage] = useState("");
+
     // ─── Queries ────────────────────────────────────
     const {
         data: analyticsData,
@@ -134,22 +138,31 @@ const AnalyticsDashboard = () => {
     // Removed redundant myProfile query as profile is now in AuthContext
 
     // ─── Mutations ──────────────────────────────────
+    const handleMutationError = (error, defaultMsg) => {
+        if (error.status === 429 || error.isRateLimit) {
+            setIsAILocked(true);
+            setAiRateLimitMessage(error.message || "AI request limit reached. Please wait before trying again.");
+        } else {
+            toast.error(defaultMsg);
+        }
+    };
+
     const aiReportMutation = useMutation({
         mutationFn: (payload) => aiService.getDetailedReport(payload),
         onSuccess: () => { toast.success('AI Report generated!'); refetchUsage(); },
-        onError: () => toast.error('Failed to generate report.'),
+        onError: (error) => handleMutationError(error, 'Failed to generate report.'),
     });
 
     const marketingMutation = useMutation({
         mutationFn: (data) => aiService.generateMarketingPost(data),
         onSuccess: () => { toast.success('Campaign drafted!'); refetchUsage(); },
-        onError: () => toast.error('Marketing generation failed.'),
+        onError: (error) => handleMutationError(error, 'Marketing generation failed.'),
     });
 
     const imageMutation = useMutation({
         mutationFn: (data) => aiService.generateImage(data),
         onSuccess: () => { toast.success('Poster generated!'); refetchUsage(); },
-        onError: () => toast.error('Image generation failed.'),
+        onError: (error) => handleMutationError(error, 'Image generation failed.'),
     });
 
     const emailMutation = useMutation({
@@ -291,7 +304,7 @@ const AnalyticsDashboard = () => {
 
             setEmailDrafts(finalDrafts);
         },
-        onError: () => toast.error('Email generation failed.'),
+        onError: (error) => handleMutationError(error, 'Email generation failed.'),
     });
 
     // ─── Reset AI results on date change ────────────
@@ -446,10 +459,39 @@ const AnalyticsDashboard = () => {
     ];
 
     const activeColor = MODES.find(m => m.id === activeMode)?.color || 'indigo';
+    const isCloseToStorageLimit = aiCredits.total - aiCredits.used > 0 && aiCredits.total - aiCredits.used <= 5;
 
     // ─── Render ─────────────────────────────────────
     return (
         <div className={`min-h-screen pb-20 space-y-8 animate-in fade-in duration-700 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+
+            {/* AI Limit Indicator Banner */}
+            {isAILocked && (
+                <div className="bg-red-500/10 border border-red-500/20 text-red-500 p-4 rounded-2xl flex items-center justify-between mb-6 shadow-sm">
+                    <div className="flex items-center gap-3">
+                        <Zap size={20} className="text-red-500" />
+                        <div>
+                            <p className="font-bold text-sm">Limit Exceeded</p>
+                            <p className="text-xs opacity-80">{aiRateLimitMessage}</p>
+                        </div>
+                    </div>
+                    <button onClick={() => setIsAILocked(false)}
+                        className="px-4 py-2 border flex items-center gap-2 border-red-500/20 bg-red-500/10 hover:bg-red-500/20 rounded-xl text-xs font-bold transition-all">
+                        Dismiss
+                    </button>
+                </div>
+            )}
+
+            {/* Soft Warning Limit Banner */}
+            {isCloseToStorageLimit && !isAILocked && (
+                 <div className="bg-orange-500/10 border border-orange-500/20 text-orange-500 p-4 rounded-2xl flex items-center gap-3 mb-6 shadow-sm">
+                    <Zap size={20} className="text-orange-500" />
+                    <div>
+                        <p className="font-bold text-sm">Approaching AI Request Limit</p>
+                        <p className="text-xs opacity-80">You have {aiCredits.total - aiCredits.used} AI requests remaining this hour.</p>
+                    </div>
+                 </div>
+            )}
 
             {/* ═══ HEADER ═══ */}
             <div className={`flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b ${isDarkMode ? 'border-white/5' : 'border-slate-200'}`}>
@@ -643,10 +685,10 @@ const AnalyticsDashboard = () => {
                     </Card>
 
                     <button onClick={handleGenerateReport}
-                        disabled={aiReportMutation.isPending}
-                        className="w-full py-5 bg-indigo-600 hover:bg-indigo-500 rounded-2xl text-white font-black uppercase tracking-widest text-xs shadow-xl shadow-indigo-600/20 flex items-center justify-center gap-3 active:scale-[0.98] transition-all disabled:opacity-50">
+                        disabled={aiReportMutation.isPending || isAILocked}
+                        className={`w-full py-5 rounded-2xl text-white font-black uppercase tracking-widest text-xs shadow-xl flex items-center justify-center gap-3 transition-all ${isAILocked ? 'bg-slate-400 cursor-not-allowed opacity-50 shadow-none' : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-600/20 active:scale-[0.98]'}`}>
                         {aiReportMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
-                        Generate AI Report
+                        {isAILocked ? 'Limit Exceeded' : 'Generate AI Report'}
                     </button>
 
                     {aiReportMutation.isSuccess && (
@@ -703,10 +745,10 @@ const AnalyticsDashboard = () => {
                     </Card>
 
                     <button onClick={handleGenerateMarketing}
-                        disabled={marketingMutation.isPending || imageMutation.isPending}
-                        className="w-full py-5 bg-emerald-600 hover:bg-emerald-500 rounded-2xl text-white font-black uppercase tracking-widest text-xs shadow-xl shadow-emerald-600/20 flex items-center justify-center gap-3 active:scale-[0.98] transition-all disabled:opacity-50">
+                        disabled={marketingMutation.isPending || imageMutation.isPending || isAILocked}
+                        className={`w-full py-5 rounded-2xl text-white font-black uppercase tracking-widest text-xs shadow-xl flex items-center justify-center gap-3 transition-all ${isAILocked ? 'bg-slate-400 opacity-50 shadow-none cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/20 active:scale-[0.98]'}`}>
                         {(marketingMutation.isPending || imageMutation.isPending) ? <Loader2 size={18} className="animate-spin" /> : <ImageIcon size={18} />}
-                        Generate Campaign
+                        {isAILocked ? 'Limit Exceeded' : 'Generate Campaign'}
                     </button>
 
                     {(marketingMutation.isSuccess || imageMutation.isSuccess) && (
@@ -894,10 +936,10 @@ const AnalyticsDashboard = () => {
                         </Card>
 
                         <button onClick={handleGenerateEmail}
-                            disabled={emailMutation.isPending || (emailCategory === 'INVOICE_REMINDER' && selectedInvoiceIds.length === 0) || (emailCategory === 'PROMO_OFFER' && selectedCustomerIds.length === 0)}
-                            className="w-full py-5 bg-amber-600 hover:bg-amber-500 rounded-2xl text-white font-black uppercase tracking-widest text-xs shadow-xl shadow-amber-600/20 flex items-center justify-center gap-3 active:scale-[0.98] transition-all disabled:opacity-50">
+                            disabled={emailMutation.isPending || (emailCategory === 'INVOICE_REMINDER' && selectedInvoiceIds.length === 0) || (emailCategory === 'PROMO_OFFER' && selectedCustomerIds.length === 0) || isAILocked}
+                            className={`w-full py-5 rounded-2xl text-white font-black uppercase tracking-widest text-xs shadow-xl flex items-center justify-center gap-3 transition-all ${isAILocked ? 'bg-slate-400 opacity-50 shadow-none cursor-not-allowed' : 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/20 active:scale-[0.98]'}`}>
                             {emailMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Mail size={18} />}
-                            {emailMutation.isPending ? 'Generating Drafts...' : 'Generate Email Drafts'}
+                            {isAILocked ? 'Limit Exceeded' : emailMutation.isPending ? 'Generating Drafts...' : 'Generate Email Drafts'}
                         </button>
 
                         {/* Draft Preview Panel */}

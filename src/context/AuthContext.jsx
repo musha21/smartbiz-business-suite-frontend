@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { isTokenExpired } from '../utils/auth';
+import axios from 'axios';
+import { clearAuthStorage } from '../utils/auth';
+import { setToken } from '../api/tokenProvider';
 import { profileService } from '../api/profile.service';
 
 const AuthContext = createContext(undefined);
@@ -29,19 +31,16 @@ export const AuthProvider = ({ children }) => {
         };
 
         const initializeAuth = async () => {
-            const token = localStorage.getItem('token');
-            const storedUser = localStorage.getItem('user');
+            try {
+                const baseURL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/v1/api";
+                const response = await axios.post(baseURL + '/auth/refresh', {}, { withCredentials: true });
+                const newToken = response.data.token;
+                setToken(newToken);
 
-            if (token && storedUser) {
-                if (isTokenExpired(token)) {
-                    logout();
-                    return;
-                }
-
-                try {
+                const storedUser = localStorage.getItem('user');
+                if (storedUser) {
                     const user = JSON.parse(storedUser);
 
-                    // ✅ Safe profile fetch - won't crash if fails
                     let profileData = null;
                     try {
                         profileData = await profileService.getProfile();
@@ -51,7 +50,7 @@ export const AuthProvider = ({ children }) => {
                     const completion = profileData ? calculateCompletion(profileData) : 0;
 
                     setState({
-                        token,
+                        token: newToken,
                         user,
                         business: null,
                         profile: profileData,
@@ -60,11 +59,11 @@ export const AuthProvider = ({ children }) => {
                         hasProfile,
                         completionPercentage: completion,
                     });
-                } catch (e) {
-                    console.error('Auth state corrupted:', e);
-                    logout();
+                } else {
+                    setState(prev => ({ ...prev, isLoading: false }));
                 }
-            } else {
+            } catch (e) {
+                clearAuthStorage();
                 setState(prev => ({ ...prev, isLoading: false }));
             }
         };
@@ -81,8 +80,8 @@ export const AuthProvider = ({ children }) => {
             role: data.role,
         };
 
-        // ✅ Save to localStorage first (sync)
-        localStorage.setItem('token', data.token);
+        // ✅ Save token to memory and user to localStorage
+        setToken(data.token);
         localStorage.setItem('user', JSON.stringify(userObj));
 
         // ✅ Safe profile fetch - won't crash login if API fails
@@ -116,10 +115,15 @@ export const AuthProvider = ({ children }) => {
         }));
     };
 
-    const logout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        localStorage.removeItem('business');
+    const logout = async () => {
+        try {
+            const baseURL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/v1/api";
+            await axios.post(baseURL + '/auth/logout', {}, { withCredentials: true });
+        } catch (e) {
+            console.error("Logout API failed", e);
+        }
+        
+        clearAuthStorage();
         setState({
             token: null,
             user: null,

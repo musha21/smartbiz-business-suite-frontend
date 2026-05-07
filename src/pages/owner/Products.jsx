@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { toast } from 'react-toastify';
 import {
     Plus,
     Search,
@@ -133,8 +134,10 @@ const Products = () => {
 
     // Mutations
     const createProductMutation = useMutation({
-        mutationFn: (data) => productService.createProduct(data),
+        mutationFn: (data) => productService.createProduct(data, { skipToast: true }),
         onSuccess: (data) => {
+            const productName = data?.name || 'Product';
+            toast.success(`${productName} has been successfully added to inventory`);
             queryClient.invalidateQueries({ queryKey: ['products', 'active'] });
             handleCloseProductModal();
         },
@@ -142,8 +145,10 @@ const Products = () => {
     });
 
     const updateProductMutation = useMutation({
-        mutationFn: ({ id, data }) => productService.updateProduct(id, data),
+        mutationFn: ({ id, data }) => productService.updateProduct(id, data, { skipToast: true }),
         onSuccess: (data) => {
+            const productName = data?.name || selectedProduct?.name || 'Product';
+            toast.success(`${productName} information has been updated`);
             queryClient.invalidateQueries({ queryKey: ['products', viewMode] });
             handleCloseProductModal();
         },
@@ -151,8 +156,10 @@ const Products = () => {
     });
 
     const deleteProductMutation = useMutation({
-        mutationFn: (id) => productService.deleteProduct(id),
+        mutationFn: (id) => productService.deleteProduct(id, { skipToast: true }),
         onSuccess: (data) => {
+            const productName = selectedProduct?.name || 'Product';
+            toast.success(`${productName} has been archived`);
             queryClient.invalidateQueries({ queryKey: ['products', 'active'] });
             queryClient.invalidateQueries({ queryKey: ['products', 'archived'] });
             setIsDeleteModalOpen(false);
@@ -163,8 +170,10 @@ const Products = () => {
     });
 
     const restoreProductMutation = useMutation({
-        mutationFn: (id) => productService.restoreProduct(id),
+        mutationFn: (id) => productService.restoreProduct(id, { skipToast: true }),
         onSuccess: (data) => {
+            const productName = data?.name || 'Product';
+            toast.success(`${productName} has been restored to active inventory`);
             queryClient.invalidateQueries({ queryKey: ['products', 'active'] });
             queryClient.invalidateQueries({ queryKey: ['products', 'archived'] });
             setActiveMenu(null);
@@ -174,8 +183,10 @@ const Products = () => {
     });
 
     const createCategoryMutation = useMutation({
-        mutationFn: (data) => categoryService.createCategory(data),
+        mutationFn: (data) => categoryService.createCategory(data, { skipToast: true }),
         onSuccess: (data) => {
+            const categoryName = data?.name || 'Category';
+            toast.success(`Category "${categoryName}" has been created`);
             queryClient.invalidateQueries({ queryKey: ['categories'] }).then(() => {
                 setValue('categoryId', data?.id?.toString());
             });

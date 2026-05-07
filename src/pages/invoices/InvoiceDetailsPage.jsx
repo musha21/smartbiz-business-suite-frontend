@@ -14,7 +14,10 @@ import {
     Clock,
     Activity,
     Lock,
-    Printer
+    Printer,
+    Archive,
+    AlertTriangle,
+    RefreshCw
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import {
@@ -26,32 +29,74 @@ import {
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { invoiceService } from '../../api';
+import ConfirmArchiveDialog from '../../components/ui/ConfirmArchiveDialog';
+import ArchivedBadge from '../../components/ui/ArchivedBadge';
+import InvoiceStatusBadge from '../../components/ui/InvoiceStatusBadge';
 import CreatedAtText from '../../components/ui/CreatedAtText';
+import { useAuth } from '../../context/AuthContext';
 import { formatLKR } from '../../utils/formatters';
-import Badge from '../../components/ui/Badge';
+import { toast } from 'react-toastify';
 
 const InvoiceDetailsPage = () => {
     const { id: paramId } = useParams();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { isDarkMode } = useTheme();
+    const { user } = useAuth();
+    const isAdminOrOwner = user?.role === 'ADMIN' || user?.role === 'OWNER';
     const [searchNumber, setSearchNumber] = useState('');
     const [currentId, setCurrentId] = useState(paramId);
+    const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false);
 
     const { data: invoice, isLoading, error } = useQuery({
         queryKey: ['invoice', currentId],
         queryFn: () => invoiceService.getInvoiceById(currentId),
         enabled: !!currentId,
+        retry: (failureCount, err) => {
+            // Don't retry on 404 — the record is soft-deleted and hidden by Hibernate filter
+            if (err?.response?.status === 404) return false;
+            return failureCount < 2;
+        },
     });
 
     const statusMutation = useMutation({
-        mutationFn: (status) => invoiceService.updateInvoiceStatus(currentId, status),
-        onSuccess: (data) => {
+        mutationFn: (status) => invoiceService.updateInvoiceStatus(currentId, status, { skipToast: true }),
+        onSuccess: (data, variables) => {
+            toast.success(`Invoice #${invoice?.invoiceNumber} marked as ${variables}`);
             queryClient.invalidateQueries({ queryKey: ['invoice', currentId] });
             queryClient.invalidateQueries({ queryKey: ['invoices'] });
         },
         onError: (err) => {
             // Handled globally
+        }
+    });
+
+    const archiveMutation = useMutation({
+        mutationFn: () => invoiceService.archiveInvoice(currentId, { skipToast: true }),
+        onSuccess: () => {
+            toast.success(`Invoice #${invoice?.invoiceNumber} has been archived`);
+            queryClient.invalidateQueries({ queryKey: ['invoice', currentId] });
+            queryClient.invalidateQueries({ queryKey: ['invoices'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            navigate('/invoices');
+        },
+        onError: () => {
+            toast.error('Failed to archive invoice. Please try again.');
+        }
+    });
+
+    const restoreMutation = useMutation({
+        mutationFn: () => invoiceService.restoreInvoice(currentId, { skipToast: true }),
+        onSuccess: () => {
+            toast.success(`Invoice #${invoice?.invoiceNumber} has been restored`);
+            queryClient.invalidateQueries({ queryKey: ['invoice', currentId] });
+            queryClient.invalidateQueries({ queryKey: ['invoices'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+        },
+        onError: () => {
+            toast.error('Failed to restore invoice');
         }
     });
 
@@ -81,6 +126,12 @@ const InvoiceDetailsPage = () => {
     }
 
     if (error || !invoice) {
+        // Handle 404 — soft-deleted record; redirect to invoice list with a message
+        if (error?.response?.status === 404) {
+            toast.error('This record no longer exists');
+            navigate('/invoices', { replace: true });
+            return null;
+        }
         return (
             <div className="p-8">
                 <div className={`border rounded-[2rem] px-8 py-6 font-black uppercase tracking-widest text-xs text-center shadow-2xl ${isDarkMode ? 'bg-rose-500/10 border-rose-500/20 text-rose-400' : 'bg-rose-50 border-rose-200 text-rose-600'}`}>
@@ -108,7 +159,10 @@ const InvoiceDetailsPage = () => {
                             <h1 className={`text-5xl font-black tracking-tighter italic uppercase leading-none ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                                 Invoice #{invoice.invoiceNumber}
                             </h1>
-                            <Badge variant={invoice.status === 'PAID' ? 'success' : 'danger'} dark={isDarkMode}>{invoice.status}</Badge>
+                            <div className="flex gap-2">
+                                <InvoiceStatusBadge status={invoice.status} />
+                                {invoice.archived && <ArchivedBadge date={invoice.archivedAt} dark={isDarkMode} />}
+                            </div>
                         </div>
                         <p className={`text-[10px] font-bold uppercase tracking-[0.2em] ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Customer: <span className="text-indigo-400">{invoice.customer?.name || invoice.customerName || 'Cash Sale'}</span></p>
                     </div>
@@ -131,8 +185,8 @@ const InvoiceDetailsPage = () => {
                     </button>
                     <button
                         onClick={() => statusMutation.mutate(toggleLabel)}
-                        disabled={statusMutation.isPending}
-                        className={`flex items-center gap-2.5 px-8 py-3.5 rounded-2xl font-black text-[11px] uppercase tracking-widest transition-all shadow-lg active:scale-95 ${invoice.status === 'PAID'
+                        disabled={statusMutation.isPending || invoice.archived}
+                        className={`flex items-center gap-2.5 px-8 py-3.5 rounded-2xl font-black text-[11px] uppercase tracking-widest transition-all shadow-lg active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${invoice.status === 'PAID'
                             ? (isDarkMode ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20 hover:bg-rose-500 hover:text-white' : 'bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-600 hover:text-white')
                             : 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-indigo-600/40'
                             }`}
@@ -140,8 +194,42 @@ const InvoiceDetailsPage = () => {
                         {statusMutation.isPending ? <CircularProgress size={16} color="inherit" /> : (invoice.status === 'PAID' ? <Clock size={18} /> : <CheckCircle size={18} />)}
                         <span>Mark as {toggleLabel}</span>
                     </button>
+                    {isAdminOrOwner && !invoice.archived && (
+                        <button
+                            onClick={() => setIsArchiveDialogOpen(true)}
+                            className={`flex items-center gap-2.5 px-6 py-3.5 rounded-2xl font-black text-[11px] uppercase tracking-widest transition-all border active:scale-95 ${isDarkMode ? 'bg-amber-500/10 text-amber-400 border-amber-500/20 hover:bg-amber-500 hover:text-white' : 'bg-amber-50 text-amber-600 border border-amber-200 hover:bg-amber-600 hover:text-white shadow-sm'}`}
+                        >
+                            <Archive size={18} />
+                            <span>Archive Invoice</span>
+                        </button>
+                    )}
                 </div>
             </div>
+
+            {/* Archived Protection Banner */}
+            {invoice.archived && (
+                <div className={`p-6 rounded-3xl border flex flex-col md:flex-row items-center justify-between gap-6 animate-in slide-in-from-top-4 duration-500 ${isDarkMode ? 'bg-amber-500/10 border-amber-500/20 shadow-xl shadow-amber-900/10' : 'bg-amber-50 border-amber-200 shadow-lg shadow-amber-100'}`}>
+                    <div className="flex items-center gap-4 text-center md:text-left">
+                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${isDarkMode ? 'bg-amber-500/20' : 'bg-amber-100'}`}>
+                            <AlertTriangle size={24} className="text-amber-500" />
+                        </div>
+                        <div>
+                            <p className={`font-black uppercase tracking-tight ${isDarkMode ? 'text-amber-400' : 'text-amber-700'}`}>This invoice is archived</p>
+                            <p className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${isDarkMode ? 'text-amber-500/60' : 'text-amber-600/70'}`}>It is locked for editing. Restore it to make changes or update status.</p>
+                        </div>
+                    </div>
+                    {isAdminOrOwner && (
+                        <button
+                            onClick={() => restoreMutation.mutate()}
+                            disabled={restoreMutation.isPending}
+                            className={`flex items-center gap-3 px-8 py-4 rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] transition-all shadow-xl active:scale-95 whitespace-nowrap ${isDarkMode ? 'bg-amber-500 text-white hover:bg-amber-400 shadow-amber-500/20' : 'bg-amber-600 text-white hover:bg-amber-500 shadow-amber-200'}`}
+                        >
+                            {restoreMutation.isPending ? <CircularProgress size={14} color="inherit" /> : <RefreshCw size={14} />}
+                            Restore Invoice
+                        </button>
+                    )}
+                </div>
+            )}
 
             {/* Quick Search Section */}
             <div className="flex justify-start">
@@ -273,6 +361,16 @@ const InvoiceDetailsPage = () => {
                     </div>
                 </div>
             </div>
+
+            <ConfirmArchiveDialog
+                isOpen={isArchiveDialogOpen}
+                onClose={() => setIsArchiveDialogOpen(false)}
+                onConfirm={() => archiveMutation.mutate()}
+                isPending={archiveMutation.isPending}
+                entityName="Invoice"
+                entityLabel={`#${invoice.invoiceNumber}`}
+                dark={isDarkMode}
+            />
         </div>
     );
 };

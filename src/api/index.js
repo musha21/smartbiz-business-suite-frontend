@@ -11,6 +11,7 @@ export * from './report.service';
 export * from './invoice.service';
 export * from './ai.service';
 export * from './log.service';
+export * from './payment.service';
 export * from './admin';
 export * from './owner';
 export * from './dashboard.service';

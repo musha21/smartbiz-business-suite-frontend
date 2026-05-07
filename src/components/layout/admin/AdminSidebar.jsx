@@ -16,7 +16,7 @@ const AdminSidebar = () => {
 
     const menuItems = [
         { name: 'Dashboard', path: '/admin/dashboard', icon: <DashboardIcon sx={{ fontSize: 20 }} /> },
-        { name: 'Subscription Plans', path: '/admin/plans', icon: <PlansIcon sx={{ fontSize: 20 }} />, badge: 3 },
+        { name: 'Subscription Plans', path: '/admin/plans', icon: <PlansIcon sx={{ fontSize: 20 }} /> },
         { name: 'Businesses', path: '/admin/businesses', icon: <BusinessIcon sx={{ fontSize: 20 }} /> },
         { name: 'Usage Logs', path: '/admin/usage-logs', icon: <HistoryIcon sx={{ fontSize: 20 }} /> },
         { name: 'AI Analytics', path: '/admin/ai-usage', icon: <AIUsageIcon sx={{ fontSize: 20 }} /> },

@@ -1,6 +1,8 @@
 // src/api/auth.js
+import { getToken as getProviderToken } from "./tokenProvider";
+
 export function getToken() {
-  const t = localStorage.getItem("token");
+  const t = getProviderToken();
   console.log("TOKEN EXISTS:", !!t);
   console.log("PAYLOAD:", t ? JSON.parse(atob(t.split(".")[1])) : null);
   return t;

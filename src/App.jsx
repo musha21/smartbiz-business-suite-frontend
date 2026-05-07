@@ -1,13 +1,18 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { CurrencyProvider } from './context/CurrencyContext';
+
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import ProtectedRoute from './routes/ProtectedRoute';
+import SplashScreen from './components/ui/SplashScreen';
+import PrintStyles from './components/ui/PrintStyles';
+import useKeyboardShortcuts from './hooks/useKeyboardShortcuts';
 
 // Admin Pages
 import AdminLayout from './components/layout/admin/AdminLayout';
@@ -22,7 +27,11 @@ import OwnerLayout from './components/layout/owner/MainLayout';
 import OwnerDashboard from './pages/owner/Dashboard';
 import OwnerSubscription from './pages/owner/OwnerSubscription';
 import Customers from './pages/owner/Customers';
+import ArchivedCustomers from './pages/owner/ArchivedCustomers';
+import CustomerDetailsPage from './pages/owner/CustomerDetailsPage';
 import Suppliers from './pages/owner/Suppliers';
+import ArchivedSuppliers from './pages/owner/ArchivedSuppliers';
+import SupplierDetailsPage from './pages/owner/SupplierDetailsPage';
 import Products from './pages/owner/Products';
 import Batches from './pages/owner/Batches';
 import Expenses from './pages/owner/Expenses';
@@ -30,9 +39,15 @@ import AnalyticsDashboard from './pages/owner/AnalyticsDashboard';
 import InvoiceListPage from './pages/invoices/InvoiceListPage';
 import InvoiceCreatePage from './pages/invoices/InvoiceCreatePage';
 import InvoiceDetailsPage from './pages/invoices/InvoiceDetailsPage';
+import ArchivedInvoices from './pages/invoices/ArchivedInvoices';
+import POSPage from './pages/invoices/POSPage';
 import ProfileSetup from './pages/owner/ProfileSetup';
 import ProfileEdit from './pages/owner/ProfileEdit';
 import UsageLimits from './pages/owner/UsageLimits';
+import Settings from './pages/owner/Settings';
+import BillingHistory from './pages/owner/BillingHistory';
+import PaymentSuccess from './pages/payment/PaymentSuccess';
+import PaymentCancel from './pages/payment/PaymentCancel';
 
 // ... (rest of imports)
 
@@ -44,62 +59,92 @@ const Placeholder = ({ title }) => (
   </div>
 );
 
+const KeyboardShortcuts = ({ children }) => {
+  const navigate = useNavigate();
+  useKeyboardShortcuts({
+    'ctrl+g': () => navigate('/dashboard'),
+    'ctrl+i': () => navigate('/invoices'),
+    'ctrl+p': () => navigate('/products'),
+    'ctrl+e': () => navigate('/expenses'),
+  });
+  return children;
+};
+
 const App = () => {
+  const [showSplash, setShowSplash] = useState(true);
+
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <Routes>
-              {/* login/register routes */}
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
+        <CurrencyProvider>
+          <AuthProvider>
+            {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+            <BrowserRouter>
+              <PrintStyles />
+              <KeyboardShortcuts>
+              <Routes>
+                {/* login/register routes */}
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
 
-              {/* Admin Routes */}
-              <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
-                <Route element={<AdminLayout />}>
-                  <Route path="/admin/dashboard" element={<AdminDashboard />} />
-                  <Route path="/admin/plans" element={<AdminPlans />} />
-                  <Route path="/admin/businesses" element={<Businesses />} />
-                  <Route path="/admin/usage-logs" element={<AdminLogs />} />
-                  <Route path="/admin/ai-usage" element={<AIAnalytics />} />
+                {/* Admin Routes */}
+                <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
+                  <Route element={<AdminLayout />}>
+                    <Route path="/admin/dashboard" element={<AdminDashboard />} />
+                    <Route path="/admin/plans" element={<AdminPlans />} />
+                    <Route path="/admin/businesses" element={<Businesses />} />
+                    <Route path="/admin/usage-logs" element={<AdminLogs />} />
+                    <Route path="/admin/ai-usage" element={<AIAnalytics />} />
+                  </Route>
                 </Route>
-              </Route>
 
-              {/* Owner Routes */}
-              <Route element={<ProtectedRoute allowedRoles={["OWNER", "USER"]} />}>
-                {/* Standalone Setup Page (No Sidebar) */}
-                <Route path="/setup-profile" element={<ProfileSetup />} />
+                {/* Owner Routes */}
+                <Route element={<ProtectedRoute allowedRoles={["OWNER", "USER"]} />}>
+                  {/* Standalone Setup Page (No Sidebar) */}
+                  <Route path="/setup-profile" element={<ProfileSetup />} />
+                  <Route path="/pos" element={<POSPage />} />
+                  <Route path="/payment/success" element={<PaymentSuccess />} />
+                  <Route path="/payment/cancel" element={<PaymentCancel />} />
 
-                {/* Dashboard & Other Pages (With Layout) */}
-                <Route element={<OwnerLayout />}>
-                  <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                  <Route path="/dashboard" element={<OwnerDashboard />} />
-                  <Route path="/profile" element={<ProfileEdit />} />
-                  <Route path="/subscription" element={<OwnerSubscription />} />
-                  <Route path="/customers" element={<Customers />} />
-                  <Route path="/suppliers" element={<Suppliers />} />
-                  <Route path="/products" element={<Products />} />
-                  <Route path="/batches" element={<Batches />} />
-                  <Route path="/expenses" element={<Expenses />} />
+                  {/* Dashboard & Other Pages (With Layout) */}
+                  <Route element={<OwnerLayout />}>
+                    <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                    <Route path="/dashboard" element={<OwnerDashboard />} />
+                    <Route path="/profile" element={<ProfileEdit />} />
+                    <Route path="/subscription" element={<OwnerSubscription />} />
+                    <Route path="/customers" element={<Customers />} />
+                    <Route path="/customers/:id" element={<CustomerDetailsPage />} />
+                    <Route path="/customers/archived" element={<ArchivedCustomers />} />
+                    <Route path="/suppliers" element={<Suppliers />} />
+                    <Route path="/suppliers/:id" element={<SupplierDetailsPage />} />
+                    <Route path="/suppliers/archived" element={<ArchivedSuppliers />} />
+                    <Route path="/products" element={<Products />} />
+                    <Route path="/batches" element={<Batches />} />
+                    <Route path="/expenses" element={<Expenses />} />
 
-                  {/* Invoice Feature */}
-                  <Route path="/invoices" element={<InvoiceListPage />} />
-                  <Route path="/invoices/new" element={<InvoiceCreatePage />} />
-                  <Route path="/invoices/:id" element={<InvoiceDetailsPage />} />
+                     {/* Invoice Feature */}
+                     <Route path="/invoices" element={<InvoiceListPage />} />
+                     <Route path="/invoices/new" element={<Navigate to="/pos" replace />} />
+                     <Route path="/invoices/:id" element={<InvoiceDetailsPage />} />
+                     <Route path="/invoices/archived" element={<ArchivedInvoices />} />
 
-                  <Route path="/intelligence" element={<AnalyticsDashboard />} />
-                  <Route path="/usage" element={<UsageLimits />} />
-                  <Route path="/settings" element={<Placeholder title="Settings" />} />
+                    <Route path="/intelligence" element={<AnalyticsDashboard />} />
+                    <Route path="/usage" element={<UsageLimits />} />
+                    <Route path="/billing" element={<BillingHistory />} />
+                    <Route path="/settings" element={<Settings />} />
+                  </Route>
                 </Route>
-              </Route>
 
-              <Route path="*" element={<Navigate to="/login" replace />} />
-            </Routes>
-          </BrowserRouter>
-          <ToastContainer position="bottom-right" autoClose={3000} />
-        </AuthProvider>
+                <Route path="*" element={<Navigate to="/login" replace />} />
+              </Routes>
+              </KeyboardShortcuts>
+            </BrowserRouter>
+            <ToastContainer position="bottom-right" autoClose={3000} />
+          </AuthProvider>
+        </CurrencyProvider>
+
       </ThemeProvider>
+
     </QueryClientProvider>
   );
 };

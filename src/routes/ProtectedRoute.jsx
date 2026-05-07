@@ -2,6 +2,7 @@ import React from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { isAuthenticated as checkAuthToken, getUserRole } from "../utils/auth";
+import { getToken } from "../api/tokenProvider";
 import LoadingSpinner from "../components/common/LoadingSpinner";
 
 const normalizeRole = (r) => (r === "USER" ? "OWNER" : r);
@@ -17,7 +18,7 @@ const ProtectedRoute = ({ allowedRoles = [] }) => {
     if (!isAuthenticated || !tokenValid) return <Navigate to="/login" replace />;
 
     // 3) Resolve role safely
-    const token = localStorage.getItem("token");
+    const token = getToken();
     const roleFromContext = user?.role;
     const roleFromToken = getUserRole(token);
     const userRole = normalizeRole(roleFromContext || roleFromToken);

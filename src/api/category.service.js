@@ -6,8 +6,8 @@ export const categoryService = {
         return response.data;
     },
 
-    async createCategory(data) {
-        const response = await api.post('/categories', data);
+    async createCategory(data, config = {}) {
+        const response = await api.post('/categories', data, config);
         return response.data;
     }
 };

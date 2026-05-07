@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -25,6 +25,8 @@ const loginSchema = z.object({
 const LoginPage = () => {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [rateLimitTimer, setRateLimitTimer] = useState(0);
+    const [rateLimitMessage, setRateLimitMessage] = useState("");
     const { login: authLogin } = useAuth();
     const navigate = useNavigate();
 
@@ -32,7 +34,18 @@ const LoginPage = () => {
         resolver: zodResolver(loginSchema),
     });
 
+    useEffect(() => {
+        let interval;
+        if (rateLimitTimer > 0) {
+            interval = setInterval(() => setRateLimitTimer((prev) => prev - 1), 1000);
+        } else if (rateLimitTimer === 0 && rateLimitMessage) {
+            setRateLimitMessage("");
+        }
+        return () => clearInterval(interval);
+    }, [rateLimitTimer, rateLimitMessage]);
+
     const onSubmit = async (data) => {
+        if (rateLimitTimer > 0) return;
         setLoading(true);
         try {
             const response = await authService.login(data);
@@ -49,7 +62,11 @@ const LoginPage = () => {
                 navigate('/dashboard');
             }
         } catch (error) {
-            // Error Handled Globally
+            if (error.status === 429 || error.isRateLimit) {
+                setRateLimitMessage(error.message || "Too many login attempts. Please wait 1 minute.");
+                setRateLimitTimer(60);
+            }
+            // Other Errors Handled Globally
         } finally {
             setLoading(false);
         }
@@ -154,13 +171,22 @@ const LoginPage = () => {
                             </Link>
                         </div>
 
+                        {rateLimitMessage && (
+                            <div className="p-4 rounded-xl bg-orange-50 border border-orange-100 text-center animate-in fade-in duration-300">
+                                <p className="text-xs font-bold text-orange-600">
+                                    {rateLimitMessage}
+                                </p>
+                            </div>
+                        )}
+
                         <Button
                             type="submit"
                             loading={loading}
+                            disabled={rateLimitTimer > 0}
                             className="w-full h-16 rounded-[1.5rem]"
                             icon={LogIn}
                         >
-                            Authorize Entry
+                            {rateLimitTimer > 0 ? `Try again in ${rateLimitTimer}s` : 'Authorize Entry'}
                         </Button>
                     </form>
 

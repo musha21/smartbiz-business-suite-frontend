@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { toast } from 'react-toastify';
 import {
     Plus,
     Search,
@@ -7,7 +8,7 @@ import {
     Mail,
     Phone,
     MapPin,
-    Trash2,
+    Archive,
     Edit,
     Download,
     UserCheck,
@@ -15,6 +16,8 @@ import {
     Users,
     ShieldCheck
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import {
     CircularProgress,
@@ -27,6 +30,7 @@ import { customerService } from '../../api';
 
 // UI Components
 import Modal from '../../components/ui/Modal';
+import ConfirmArchiveDialog from '../../components/ui/ConfirmArchiveDialog';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import DataTable from '../../components/ui/DataTable';
@@ -35,17 +39,19 @@ import Badge from '../../components/ui/Badge';
 
 const Customers = () => {
     const { isDarkMode } = useTheme();
+    const { user } = useAuth();
+    const isAdminOrOwner = user?.role === 'ADMIN' || user?.role === 'OWNER';
     const queryClient = useQueryClient();
     const [selectedCustomer, setSelectedCustomer] = useState(null);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
     const [activeMenu, setActiveMenu] = useState(null);
 
     const handleOpenAddModal = React.useCallback(() => setIsAddModalOpen(true), []);
     const handleCloseAddModal = React.useCallback(() => setIsAddModalOpen(false), []);
     const handleCloseEditModal = React.useCallback(() => setIsEditModalOpen(false), []);
-    const handleCloseDeleteModal = React.useCallback(() => setIsDeleteModalOpen(false), []);
+    const handleCloseArchiveModal = React.useCallback(() => setIsArchiveModalOpen(false), []);
 
     const addFormRef = React.useRef(null);
     const editFormRef = React.useRef(null);
@@ -107,22 +113,42 @@ const Customers = () => {
         });
     }, [customers, searchTerm, statusFilter]);
 
-    const deleteMutation = useMutation({
-        mutationFn: (id) => customerService.deleteCustomer(id),
-        onSuccess: (data) => {
-            queryClient.invalidateQueries({ queryKey: ['customers'] });
-            handleCloseDeleteModal();
-            setActiveMenu(null);
-            setSelectedCustomer(null);
+    const archiveMutation = useMutation({
+        mutationFn: (id) => customerService.archiveCustomer(id, { skipToast: true }),
+        onMutate: async (id) => {
+            // Optimistic removal — immediately hide the item from the list
+            await queryClient.cancelQueries({ queryKey: ['customers', 'active'] });
+            const previous = queryClient.getQueryData(['customers', 'active']);
+            queryClient.setQueryData(['customers', 'active'], (old) => {
+                if (!old) return old;
+                const list = Array.isArray(old) ? old : (old.content ?? old.data ?? []);
+                const filtered = list.filter((c) => c.id !== id);
+                return Array.isArray(old) ? filtered : { ...old, content: filtered, data: filtered };
+            });
+            return { previous };
         },
-        onError: (err) => {
-            // Handled globally
+        onSuccess: (_data, id) => {
+            queryClient.invalidateQueries({ queryKey: ['customers'] });
+            handleCloseArchiveModal();
+            setActiveMenu(null);
+            const customerName = selectedCustomer?.name || 'Customer';
+            setSelectedCustomer(null);
+            toast.success(`${customerName} has been archived`);
+        },
+        onError: (err, _id, context) => {
+            // Roll back the optimistic removal
+            if (context?.previous) {
+                queryClient.setQueryData(['customers', 'active'], context.previous);
+            }
+            toast.error('Failed to archive customer. Please try again.');
         }
     });
 
     const createMutation = useMutation({
-        mutationFn: (data) => customerService.createCustomer(data),
+        mutationFn: (data) => customerService.createCustomer(data, { skipToast: true }),
         onSuccess: (data) => {
+            const customerName = data?.name || newCustomer.name || 'Customer';
+            toast.success(`${customerName} has been successfully added`);
             queryClient.invalidateQueries({ queryKey: ['customers'] });
             handleCloseAddModal();
             setNewCustomer({ name: '', email: '', phone: '', address: '', status: 'Active' });
@@ -133,8 +159,10 @@ const Customers = () => {
     });
 
     const updateMutation = useMutation({
-        mutationFn: ({ id, data }) => customerService.updateCustomer(id, data),
+        mutationFn: ({ id, data }) => customerService.updateCustomer(id, data, { skipToast: true }),
         onSuccess: (data) => {
+            const customerName = data?.name || editCustomer.name || 'Customer';
+            toast.success(`${customerName} information has been updated`);
             queryClient.invalidateQueries({ queryKey: ['customers'] });
             handleCloseEditModal();
             setActiveMenu(null);
@@ -165,9 +193,9 @@ const Customers = () => {
         updateMutation.mutate({ id: selectedCustomer.id, data: editCustomer });
     };
 
-    const handleDelete = () => {
+    const handleArchive = () => {
         if (selectedCustomer?.id) {
-            deleteMutation.mutate(selectedCustomer.id);
+            archiveMutation.mutate(selectedCustomer.id);
         }
     };
 
@@ -285,7 +313,17 @@ const Customers = () => {
                     <h1 className={`text-5xl font-black tracking-tighter italic uppercase leading-none ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                         Customers
                     </h1>
-                    <p className={`text-[10px] font-bold uppercase tracking-[0.2em] ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Manage your customer base and contact information</p>
+                    <div className="flex items-center gap-3">
+                        <p className={`text-[10px] font-bold uppercase tracking-[0.2em] ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Manage your customer base and contact information</p>
+                        <span className={`w-1.5 h-1.5 rounded-full ${isDarkMode ? 'bg-white/10' : 'bg-slate-200'}`} />
+                        <Link
+                            to="/customers/archived"
+                            className={`text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 transition-colors ${isDarkMode ? 'text-amber-500/80 hover:text-amber-400' : 'text-amber-600 hover:text-amber-700'}`}
+                        >
+                            <Archive size={12} />
+                            View Archived
+                        </Link>
+                    </div>
                 </div>
                 <div className="flex gap-4">
                     <button
@@ -337,7 +375,7 @@ const Customers = () => {
                     dark={isDarkMode}
                     columns={columns}
                     data={filteredCustomers}
-                    emptyMessage="No customers found."
+                    emptyMessage="No active customers found."
                     actions={(row) => (
                         <div className="relative" onClick={(e) => e.stopPropagation()}>
                             <button
@@ -362,13 +400,17 @@ const Customers = () => {
                                     >
                                         <Mail size={16} /> Send Email
                                     </button>
-                                    <div className={`h-px my-2 mx-4 ${isDarkMode ? 'bg-white/5' : 'bg-slate-50'}`} />
-                                    <button
-                                        onClick={() => { setIsDeleteModalOpen(true); setSelectedCustomer(row); setActiveMenu(null); }}
-                                        className={`w-full px-6 py-3.5 text-left flex items-center gap-3 font-black text-xs uppercase tracking-wider ${isDarkMode ? 'text-rose-400 hover:bg-rose-500/10' : 'text-rose-600 hover:bg-rose-50'}`}
-                                    >
-                                        <Trash2 size={16} /> Delete Customer
-                                    </button>
+                                    {isAdminOrOwner && (
+                                        <>
+                                            <div className={`h-px my-2 mx-4 ${isDarkMode ? 'bg-white/5' : 'bg-slate-50'}`} />
+                                            <button
+                                                onClick={() => { setIsArchiveModalOpen(true); setSelectedCustomer(row); setActiveMenu(null); }}
+                                                className={`w-full px-6 py-3.5 text-left flex items-center gap-3 font-black text-xs uppercase tracking-wider ${isDarkMode ? 'text-amber-400 hover:bg-amber-500/10' : 'text-amber-600 hover:bg-amber-50'}`}
+                                            >
+                                                <Archive size={16} /> Archive Customer
+                                            </button>
+                                        </>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -541,44 +583,15 @@ const Customers = () => {
                 </div>
             </Modal>
 
-            {/* Delete Modal */}
-            <Modal
-                isOpen={isDeleteModalOpen}
-                onClose={handleCloseDeleteModal}
-                title="Delete Customer"
+            <ConfirmArchiveDialog
+                isOpen={isArchiveModalOpen}
+                onClose={handleCloseArchiveModal}
+                onConfirm={handleArchive}
+                isPending={archiveMutation.isPending}
+                entityName="Customer"
+                entityLabel={selectedCustomer?.name}
                 dark={isDarkMode}
-                onSubmit={handleDelete}
-                footer={
-                    <div className="flex flex-col gap-3 w-full">
-                        <button
-                            type="submit"
-                            disabled={deleteMutation.isPending}
-                            className="bg-rose-600 text-white py-5 rounded-[24px] font-black text-xs uppercase tracking-widest hover:bg-rose-500 shadow-xl shadow-rose-600/20"
-                        >
-                            {deleteMutation.isPending ? <CircularProgress size={16} color="inherit" /> : 'Confirm Delete'}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleCloseDeleteModal}
-                            className={`font-black text-[10px] uppercase tracking-widest py-3 ${isDarkMode ? 'text-slate-500 hover:text-white' : 'text-slate-400 hover:text-slate-600'}`}
-                        >
-                            Cancel
-                        </button>
-                    </div>
-                }
-            >
-                <div className="text-center py-6 space-y-6">
-                    <div className={`w-24 h-24 rounded-full flex items-center justify-center mx-auto border-2 relative ${isDarkMode ? 'bg-rose-500/10 border-rose-500/20' : 'bg-rose-50 border-rose-100'}`}>
-                        <Trash2 size={40} className="text-rose-500" />
-                    </div>
-                    <div className="space-y-2">
-                        <p className={`font-black uppercase italic text-xl tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Are you sure?</p>
-                        <p className={`text-xs font-bold uppercase tracking-widest leading-relaxed max-w-xs mx-auto ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                            The profile for <span className="text-rose-400 font-black">{selectedCustomer?.name}</span> will be permanently deleted.
-                        </p>
-                    </div>
-                </div>
-            </Modal>
+            />
         </div>
     );
 };

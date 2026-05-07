@@ -14,20 +14,20 @@ export const expenseService = {
     },
 
     // POST /v1/api/expenses
-    async createExpense(data) {
-        const response = await api.post('/expenses', data);
+    async createExpense(data, config = {}) {
+        const response = await api.post('/expenses', data, config);
         return response.data;
     },
 
     // PUT /v1/api/expenses/{id}
-    async updateExpense(id, data) {
-        const response = await api.put(`/expenses/${id}`, data);
+    async updateExpense(id, data, config = {}) {
+        const response = await api.put(`/expenses/${id}`, data, config);
         return response.data;
     },
 
     // DELETE /v1/api/expenses/{id}
-    async deleteExpense(id) {
-        const response = await api.delete(`/expenses/${id}`);
+    async deleteExpense(id, config = {}) {
+        const response = await api.delete(`/expenses/${id}`, config);
         return response.data;
     }
 };

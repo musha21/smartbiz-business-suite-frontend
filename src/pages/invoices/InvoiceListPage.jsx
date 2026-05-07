@@ -15,7 +15,10 @@ import {
     X,
     Clock,
     Zap,
-    History
+    History,
+    Archive,
+    Shield,
+    ArrowRight
 } from 'lucide-react';
 import {
     CircularProgress,
@@ -26,19 +29,26 @@ import { useNavigate } from 'react-router-dom';
 import { invoiceService } from '../../api';
 import { useTheme } from '../../context/ThemeContext';
 import Modal from '../../components/ui/Modal';
-import CreatedAtText from '../../components/ui/CreatedAtText';
-import DataTable from '../../components/ui/DataTable';
-import Badge from '../../components/ui/Badge';
-import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
+import ConfirmArchiveDialog from '../../components/ui/ConfirmArchiveDialog';
+import InvoiceStatusBadge from '../../components/ui/InvoiceStatusBadge';
+import { useAuth } from '../../context/AuthContext';
 import { formatLKR, getLocalISOString } from '../../utils/formatters';
 import { Printer } from 'lucide-react';
+import CreatedAtText from '../../components/ui/CreatedAtText';
+import Input from '../../components/ui/Input';
+import DataTable from '../../components/ui/DataTable';
+import { toast } from 'react-toastify';
+import { convertToCSV, downloadCSV } from '../../utils/exportUtils';
+
 
 
 const InvoiceListPage = () => {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { isDarkMode } = useTheme();
+    const { user } = useAuth();
+    const isAdminOrOwner = user?.role === 'ADMIN' || user?.role === 'OWNER';
 
     // Filters state
     const [status, setStatus] = useState('ALL');
@@ -52,6 +62,10 @@ const InvoiceListPage = () => {
     const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false);
     const [newStatus, setNewStatus] = useState('');
 
+    // Archive dialog state
+    const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false);
+    const [invoiceToArchive, setInvoiceToArchive] = useState(null);
+
     const queryParams = useMemo(() => {
         const params = {};
         if (status !== 'ALL') params.status = status;
@@ -62,13 +76,15 @@ const InvoiceListPage = () => {
     }, [status, fromDate, toDate, search]);
 
     const { data: invoices, isLoading, error } = useQuery({
-        queryKey: ['invoices', queryParams],
+        queryKey: ['invoices', 'active', queryParams],
         queryFn: () => invoiceService.getInvoices(queryParams),
     });
 
     const statusMutation = useMutation({
-        mutationFn: ({ id, status }) => invoiceService.updateInvoiceStatus(id, status),
-        onSuccess: () => {
+        mutationFn: ({ id, status }) => invoiceService.updateInvoiceStatus(id, status, { skipToast: true }),
+        onSuccess: (data, variables) => {
+            const invoiceNum = selectedInvoice?.invoiceNumber || 'Invoice';
+            toast.success(`Invoice #${invoiceNum} marked as ${variables.status}`);
             queryClient.invalidateQueries({ queryKey: ['invoices'] });
             setIsConfirmDialogOpen(false);
             setSelectedInvoice(null);
@@ -76,6 +92,37 @@ const InvoiceListPage = () => {
         },
         onError: (err) => {
             // Handled globally
+        }
+    });
+
+    const archiveMutation = useMutation({
+        mutationFn: (id) => invoiceService.archiveInvoice(id, { skipToast: true }),
+        onMutate: async (id) => {
+            await queryClient.cancelQueries({ queryKey: ['invoices', 'active', queryParams] });
+            const previous = queryClient.getQueryData(['invoices', 'active', queryParams]);
+            queryClient.setQueryData(['invoices', 'active', queryParams], (old) => {
+                if (!old) return old;
+                const list = Array.isArray(old) ? old : (old.content ?? old.data ?? []);
+                const filtered = list.filter((inv) => inv.id !== id);
+                return Array.isArray(old) ? filtered : { ...old, content: filtered, data: filtered };
+            });
+            return { previous };
+        },
+        onSuccess: () => {
+            const invoiceNum = invoiceToArchive?.invoiceNumber || 'Invoice';
+            toast.success(`Invoice #${invoiceNum} has been archived`);
+            queryClient.invalidateQueries({ queryKey: ['invoices'] });
+            // Also invalidate revenue dashboard since archived invoices shouldn't count
+            queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
+            queryClient.invalidateQueries({ queryKey: ['reports'] });
+            setIsArchiveDialogOpen(false);
+            setInvoiceToArchive(null);
+            setActiveMenu(null);
+        },
+        onError: (err, _id, context) => {
+            if (context?.previous) {
+                queryClient.setQueryData(['invoices', 'active', queryParams], context.previous);
+            }
         }
     });
 
@@ -93,6 +140,26 @@ const InvoiceListPage = () => {
         invoiceService.previewPdf(id).catch(() => { /* handled */ });
         setActiveMenu(null);
     };
+
+    const handleExportCSV = () => {
+        if (!invoices || invoices.length === 0) {
+            toast.info('No data available to export');
+            return;
+        }
+
+        const exportColumns = [
+            { key: 'invoiceNumber', label: 'Invoice Number' },
+            { key: 'invoiceDate', label: 'Date' },
+            { key: 'customer.name', label: 'Customer' },
+            { key: 'totalAmount', label: 'Total Amount' },
+            { key: 'status', label: 'Status' }
+        ];
+
+        const csv = convertToCSV(invoices, exportColumns);
+        downloadCSV(csv, `invoices_${new Date().toISOString().split('T')[0]}`);
+        toast.success('Invoices exported successfully');
+    };
+
 
     const columns = [
         {
@@ -114,12 +181,8 @@ const InvoiceListPage = () => {
             label: 'Customer',
             render: (cust, row) => {
                 const name = cust?.name || row?.customerName || 'Cash Sale';
-                const contact = cust?.email || cust?.phone || row?.customerEmail || row?.customerPhone || 'NO CONTACT';
                 return (
-                    <div className="flex flex-col">
-                        <span className={`font-black text-xs uppercase tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{name}</span>
-                        <span className={`text-[9px] font-bold uppercase tracking-widest mt-1 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>{contact}</span>
-                    </div>
+                    <span className={`font-black text-xs uppercase tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{name}</span>
                 );
             }
         },
@@ -131,9 +194,7 @@ const InvoiceListPage = () => {
         {
             key: 'status',
             label: 'Status',
-            render: (val) => (
-                <Badge variant={val === 'PAID' ? 'success' : 'danger'} dark={isDarkMode}>{val}</Badge>
-            )
+            render: (val) => <InvoiceStatusBadge status={val} />
         }
     ];
 
@@ -158,17 +219,30 @@ const InvoiceListPage = () => {
                     <p className={`text-[10px] font-bold uppercase tracking-[0.2em] ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Manage and track your business transactions</p>
                 </div>
                 <div className="flex gap-4">
-                    <button className={`flex items-center gap-2.5 px-6 py-3.5 rounded-2xl font-black text-[11px] uppercase tracking-widest transition-all border group ${isDarkMode ? 'bg-white/5 text-slate-400 border-white/5 hover:text-white' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`}>
-                        <History size={18} className="group-hover:-translate-y-1 transition-transform" />
-                        <span>Audit Log</span>
+                    {isAdminOrOwner && (
+                        <button
+                            onClick={() => navigate('/invoices/archived')}
+                            className={`flex items-center gap-2.5 px-6 py-3.5 rounded-2xl font-black text-[11px] uppercase tracking-widest transition-all border group ${isDarkMode ? 'bg-white/5 text-slate-400 border-white/5 hover:text-amber-400' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-100'}`}
+                        >
+                            <Archive size={18} className="group-hover:-rotate-12 transition-transform" />
+                            <span>View Archived</span>
+                        </button>
+                    )}
+                    <button
+                        onClick={handleExportCSV}
+                        className={`flex items-center gap-2.5 px-6 py-3.5 rounded-2xl font-black text-[11px] uppercase tracking-widest transition-all border group ${isDarkMode ? 'bg-white/5 text-emerald-400 border-white/5 hover:bg-emerald-500/10' : 'bg-emerald-50 text-emerald-600 border-emerald-100 hover:bg-emerald-100'}`}
+                    >
+                        <Download size={18} className="group-hover:translate-y-0.5 transition-transform" />
+                        <span>Export CSV</span>
                     </button>
                     <button
-                        onClick={() => navigate('/invoices/new')}
+                        onClick={() => navigate('/pos')}
                         className="flex items-center gap-2.5 bg-indigo-600 text-white px-8 py-3.5 rounded-2xl font-black text-[11px] uppercase tracking-widest hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-600/20 active:scale-95"
                     >
                         <Plus size={20} />
                         <span>Create Invoice</span>
                     </button>
+
                 </div>
             </div>
 
@@ -240,7 +314,7 @@ const InvoiceListPage = () => {
                     columns={columns}
                     data={invoices || []}
                     isLoading={isLoading}
-                    emptyMessage="No invoices found."
+                    emptyMessage=""
                     actions={(row) => (
                         <div className="relative" onClick={(e) => e.stopPropagation()}>
                             <button
@@ -280,6 +354,17 @@ const InvoiceListPage = () => {
                                         {row.status === 'PAID' ? <XCircle size={16} /> : <CheckCircle size={16} />}
                                         Mark as {row.status === 'PAID' ? 'Unpaid' : 'Paid'}
                                     </button>
+                                    {isAdminOrOwner && (
+                                        <>
+                                            <div className={`h-px my-2 mx-4 ${isDarkMode ? 'bg-white/5' : 'bg-slate-50'}`} />
+                                            <button
+                                                onClick={() => { setInvoiceToArchive(row); setIsArchiveDialogOpen(true); setActiveMenu(null); }}
+                                                className={`w-full px-6 py-3.5 text-left flex items-center gap-3 transition-all font-black text-xs uppercase tracking-wider ${isDarkMode ? 'text-amber-400 hover:bg-amber-500/10' : 'text-amber-600 hover:bg-amber-50'}`}
+                                            >
+                                                <Archive size={16} /> Archive Invoice
+                                            </button>
+                                        </>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -331,6 +416,16 @@ const InvoiceListPage = () => {
                     </div>
                 </div>
             </Modal>
+
+            <ConfirmArchiveDialog
+                isOpen={isArchiveDialogOpen}
+                onClose={() => { setIsArchiveDialogOpen(false); setInvoiceToArchive(null); }}
+                onConfirm={() => archiveMutation.mutate(invoiceToArchive.id)}
+                isPending={archiveMutation.isPending}
+                entityName="Invoice"
+                entityLabel={invoiceToArchive ? `#${invoiceToArchive.invoiceNumber}` : ''}
+                dark={isDarkMode}
+            />
         </div>
     );
 };

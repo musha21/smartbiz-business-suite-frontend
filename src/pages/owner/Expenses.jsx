@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { toast } from 'react-toastify';
 import {
     Plus,
     Search,
@@ -26,6 +27,8 @@ import * as z from 'zod';
 import { expenseService } from '../../api';
 import { formatLKR } from '../../utils/formatters';
 import { useTheme } from '../../context/ThemeContext';
+import { suggestExpenseCategory } from '../../utils/aiUtils';
+
 
 // UI Components
 import Modal from '../../components/ui/Modal';
@@ -68,8 +71,11 @@ const Expenses = () => {
         register,
         handleSubmit,
         reset,
+        watch,
+        setValue,
         formState: { errors }
     } = useForm({
+
         resolver: zodResolver(expenseSchema),
         defaultValues: {
             category: '',
@@ -78,11 +84,29 @@ const Expenses = () => {
             note: ''
         }
     });
+    
+    const noteValue = watch('note');
+    const [suggestedCategory, setSuggestedCategory] = useState(null);
+
+    useEffect(() => {
+        if (!isEditMode && noteValue && noteValue.length > 3) {
+            const suggestion = suggestExpenseCategory(noteValue);
+            if (suggestion !== 'Other') {
+                setSuggestedCategory(suggestion);
+            } else {
+                setSuggestedCategory(null);
+            }
+        } else {
+            setSuggestedCategory(null);
+        }
+    }, [noteValue, isEditMode]);
+
 
     // Mutations
     const createMutation = useMutation({
-        mutationFn: (data) => expenseService.createExpense(data),
+        mutationFn: (data) => expenseService.createExpense(data, { skipToast: true }),
         onSuccess: (data) => {
+            toast.success(`Expense of ${formatLKR(data.amount)} added to ${data.category}`);
             queryClient.invalidateQueries({ queryKey: ['expenses'] });
             handleCloseModal();
         },
@@ -92,8 +116,9 @@ const Expenses = () => {
     });
 
     const updateMutation = useMutation({
-        mutationFn: ({ id, data }) => expenseService.updateExpense(id, data),
+        mutationFn: ({ id, data }) => expenseService.updateExpense(id, data, { skipToast: true }),
         onSuccess: (data) => {
+            toast.success(`Expense record for ${data.category} updated`);
             queryClient.invalidateQueries({ queryKey: ['customers'] });
             queryClient.invalidateQueries({ queryKey: ['expenses'] });
             handleCloseModal();
@@ -104,8 +129,9 @@ const Expenses = () => {
     });
 
     const deleteMutation = useMutation({
-        mutationFn: (id) => expenseService.deleteExpense(id),
-        onSuccess: (data) => {
+        mutationFn: (id) => expenseService.deleteExpense(id, { skipToast: true }),
+        onSuccess: () => {
+            toast.success(`Expense record for ${formatLKR(selectedExpense?.amount)} deleted successfully`);
             queryClient.invalidateQueries({ queryKey: ['expenses'] });
             setIsDeleteModalOpen(false);
             setSelectedExpense(null);
@@ -392,13 +418,28 @@ const Expenses = () => {
                     </div>
 
                     <div className="space-y-6">
-                        <Input
-                            dark={isDarkMode}
-                            label="Category"
-                            {...register('category')}
-                            error={errors.category?.message}
-                            placeholder="e.g. Rent, Salaries, Utilities"
-                        />
+                        <div className="relative">
+                            <Input
+                                dark={isDarkMode}
+                                label="Category"
+                                {...register('category')}
+                                error={errors.category?.message}
+                                placeholder="e.g. Rent, Salaries, Utilities"
+                            />
+                            {suggestedCategory && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setValue('category', suggestedCategory);
+                                        setSuggestedCategory(null);
+                                    }}
+                                    className="absolute right-4 top-10 flex items-center gap-2 bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-500 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest border border-indigo-500/20 transition-all animate-in fade-in slide-in-from-right-4"
+                                >
+                                    <Zap size={12} /> Suggest: {suggestedCategory}
+                                </button>
+                            )}
+                        </div>
+
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <Input

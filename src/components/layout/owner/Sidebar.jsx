@@ -13,8 +13,11 @@ import {
     ChevronRight,
     LogOut,
     Sparkles,
-    Activity
+    Activity,
+    Zap
 } from 'lucide-react';
+import { PERMISSIONS, hasPermission } from '../../../utils/permissionUtils';
+
 
 const Sidebar = () => {
     const { user, profile, logout, completionPercentage } = useAuth();
@@ -25,34 +28,41 @@ const Sidebar = () => {
         {
             title: 'Management',
             items: [
-                { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-                { name: 'Inventory', path: '/products', icon: Package },
-                { name: 'Batches', path: '/batches', icon: Layers },
+                { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, permission: PERMISSIONS.VIEW_DASHBOARD },
+                { name: 'POS Terminal', path: '/pos', icon: Zap, permission: PERMISSIONS.PROCESS_SALES },
+                { name: 'Inventory', path: '/products', icon: Package, permission: PERMISSIONS.MANAGE_PRODUCTS },
+                { name: 'Batches', path: '/batches', icon: Layers, permission: PERMISSIONS.MANAGE_INVENTORY },
             ]
         },
         {
             title: 'Relations',
             items: [
-                { name: 'Customers', path: '/customers', icon: Users },
-                { name: 'Suppliers', path: '/suppliers', icon: Truck },
+                { name: 'Customers', path: '/customers', icon: Users, permission: PERMISSIONS.MANAGE_TEAM }, // Simplified
+                { name: 'Suppliers', path: '/suppliers', icon: Truck, permission: PERMISSIONS.MANAGE_TEAM },
             ]
         },
         {
             title: 'Financials',
             items: [
-                { name: 'Expenses', path: '/expenses', icon: CreditCard },
-                { name: 'Invoices', path: '/invoices', icon: FileText },
+                { name: 'Expenses', path: '/expenses', icon: CreditCard, permission: PERMISSIONS.MANAGE_EXPENSES },
+                { name: 'Invoices', path: '/invoices', icon: FileText, permission: PERMISSIONS.VIEW_REPORTS },
             ]
         },
         {
             title: 'Intelligence',
             items: [
-                { name: 'AI Intelligence', path: '/intelligence', icon: Sparkles },
-                { name: 'Usage & Limits', path: '/usage', icon: Activity },
-                { name: 'Subscription', path: '/subscription', icon: Crown },
+                { name: 'AI Intelligence', path: '/intelligence', icon: Sparkles, permission: PERMISSIONS.VIEW_REPORTS },
+                { name: 'Usage & Limits', path: '/usage', icon: Activity, permission: PERMISSIONS.MANAGE_SETTINGS },
+                { name: 'Subscription', path: '/subscription', icon: Crown, permission: PERMISSIONS.MANAGE_SUBSCRIPTION },
             ]
         }
     ];
+
+    const filteredSections = sections.map(section => ({
+        ...section,
+        items: section.items.filter(item => hasPermission(user?.role || 'OWNER', item.permission))
+    })).filter(section => section.items.length > 0);
+
 
     const displayName = user?.username || user?.name || user?.fullName || 'Owner';
     const initials = displayName
@@ -87,7 +97,8 @@ const Sidebar = () => {
 
             {/* Navigation Sections */}
             <div className="flex-1 overflow-y-auto px-6 pb-10">
-                {sections.map((section, idx) => (
+                {filteredSections.map((section, idx) => (
+
                     <div key={idx} className="mb-10 last:mb-0">
                         <p className="px-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 mb-6 opacity-60">
                             {section.title}

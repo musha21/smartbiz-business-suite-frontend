@@ -6,18 +6,18 @@ export const businessService = {
         return response.data;
     },
 
-    async getBusinessById(id) {
-        const response = await api.get(`/admin/businesses/${id}`);
+    // async getBusinessById(id) {
+    //     const response = await api.get(`/admin/businesses/${id}`);
+    //     return response.data;
+    // },
+
+    async enableBusiness(id, config = {}) {
+        const response = await api.patch(`/admin/businesses/${id}/enable`, {}, config);
         return response.data;
     },
 
-    async enableBusiness(id) {
-        const response = await api.patch(`/admin/businesses/${id}/enable`);
-        return response.data;
-    },
-
-    async disableBusiness(id) {
-        const response = await api.patch(`/admin/businesses/${id}/disable`);
+    async disableBusiness(id, config = {}) {
+        const response = await api.patch(`/admin/businesses/${id}/disable`, {}, config);
         return response.data;
     },
 

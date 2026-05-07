@@ -1,8 +1,8 @@
 import api from './axios';
 
 export const invoiceService = {
-    async createInvoice(data) {
-        const response = await api.post('/invoices', data);
+    async createInvoice(data, config = {}) {
+        const response = await api.post('/invoices', data, config);
         const result = response.data;
         return (result && typeof result === 'object' && result?.success && result?.data) ? result.data : result;
     },
@@ -20,8 +20,8 @@ export const invoiceService = {
     },
 
     // PUT /invoices/{id}/status
-    async updateInvoiceStatus(id, status) {
-        const response = await api.put(`/invoices/${id}/status`, { status });
+    async updateInvoiceStatus(id, status, config = {}) {
+        const response = await api.put(`/invoices/${id}/status`, { status }, config);
         return response.data;
     },
 
@@ -62,5 +62,28 @@ export const invoiceService = {
         const url = window.URL.createObjectURL(blob);
         window.open(url, '_blank');
         // Note: revokeObjectURL might be needed later, but common practice for preview is just open
+    },
+
+    // GET /invoices/archived
+    async getArchivedInvoices(params) {
+        const response = await api.get('/invoices/archived', { params });
+        return response.data;
+    },
+
+    // PUT /invoices/{id}/archive
+    async archiveInvoice(id, config = {}) {
+        const response = await api.put(`/invoices/${id}/archive`, {}, config);
+        return response.data;
+    },
+
+    // PUT /invoices/{id}/restore
+    async restoreInvoice(id, config = {}) {
+        const response = await api.put(`/invoices/${id}/restore`, {}, config);
+        return response.data;
+    },
+
+    // DELETE /invoices/{id} — old endpoint, now using archive
+    async deleteInvoice(id, config = {}) {
+        return this.archiveInvoice(id, config);
     }
 };

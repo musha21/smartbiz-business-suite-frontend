@@ -1,23 +1,37 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-    ShieldCheck,
-    Zap,
-    Calendar,
-    ArrowUpCircle,
     Info,
-    AlertCircle,
     Server,
-    CreditCard
+    CreditCard,
+    BarChart3,
+    ChevronDown,
+    ChevronUp,
+    CheckCircle2,
+    Zap,
+    Clock,
+    ArrowRight,
+    Loader2
 } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
 import { CircularProgress, Alert } from '@mui/material';
 import { subscriptionService } from '../../api';
 import { formatSubscriptionDate } from '../../utils/date';
 import PricingCard from '../../components/subscription/PricingCard';
+import CheckoutModal from '../../components/subscription/CheckoutModal';
+import { toast } from 'react-toastify';
 
 const OwnerSubscription = () => {
     const { isDarkMode } = useTheme();
+    const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activatedParam = searchParams.get('activated');
+    const paymentParam   = searchParams.get('payment');
+    const [activationBanner, setActivationBanner] = useState(
+        activatedParam === '1' ? 'activating' : paymentParam === 'cancelled' ? 'cancelled' : paymentParam === 'failed' ? 'failed' : null
+    );
+    const prevStatusRef = useRef(null);
 
     // 1. Fetch Available Plans
     const {
@@ -37,10 +51,53 @@ const OwnerSubscription = () => {
     } = useQuery({
         queryKey: ['owner-my-plan'],
         queryFn: subscriptionService.fetchMyPlan,
+        // Auto-poll every 5s while PENDING_PAYMENT so the banner updates when IPN fires
+        refetchInterval: (query) => {
+            const s = (query.state.data?.status || '').toUpperCase();
+            return s === 'PENDING_PAYMENT' ? 5000 : false;
+        },
     });
 
     const isLoading = isPlansLoading || isMyPlanLoading;
     const error = plansError || myPlanError;
+
+    // Detect PENDING_PAYMENT → ACTIVE transition to flip banner to 'activated'
+    useEffect(() => {
+        const currentStatus = myPlan?.status?.toUpperCase();
+        if (
+            activationBanner === 'activating' &&
+            prevStatusRef.current === 'PENDING_PAYMENT' &&
+            currentStatus === 'ACTIVE'
+        ) {
+            setActivationBanner('activated');
+            toast.success('Subscription activated! You now have full access.');
+            // Clean up URL params
+            setSearchParams({}, { replace: true });
+        }
+        if (currentStatus) prevStatusRef.current = currentStatus;
+    }, [myPlan?.status]);
+
+    // Auto-dismiss cancelled/failed banners after 8 s
+    useEffect(() => {
+        if (activationBanner === 'cancelled' || activationBanner === 'failed') {
+            const t = setTimeout(() => {
+                setActivationBanner(null);
+                setSearchParams({}, { replace: true });
+            }, 8000);
+            return () => clearTimeout(t);
+        }
+    }, [activationBanner]);
+
+    const [checkoutPlan, setCheckoutPlan] = useState(null);
+    const [checkoutCycle, setCheckoutCycle] = useState('MONTHLY');
+    const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+    const [showComparison, setShowComparison] = useState(false);
+
+    const openCheckout = (plan, cycle) => {
+        setCheckoutPlan(plan);
+        setCheckoutCycle(cycle);
+        setIsCheckoutOpen(true);
+    };
 
     if (isLoading) {
         return (
@@ -62,10 +119,157 @@ const OwnerSubscription = () => {
     }
 
     const availablePlans = Array.isArray(plans) ? plans : (plans?.plans || plans?.data || []);
-    const hasActiveSubscription = myPlan?.status === 'ACTIVE' || myPlan?.status === 'EXPIRED';
+    const hasActiveSubscription = ['ACTIVE', 'EXPIRED', 'PENDING_PAYMENT', 'CANCELING'].includes(myPlan?.status);
+
+    const isTrial = myPlan?.isTrial;
+    const trialEndsAt = myPlan?.expiresAt;
+    const trialDaysLeft = trialEndsAt
+        ? Math.max(0, Math.ceil((new Date(trialEndsAt) - new Date()) / (1000 * 60 * 60 * 24)))
+        : 0;
+
+    const groupedPlans = availablePlans.reduce((acc, plan) => {
+        if (!acc[plan.id]) acc[plan.id] = { ...plan, variants: [] };
+        acc[plan.id].variants.push(plan);
+        return acc;
+    }, {});
 
     return (
         <div className="space-y-16 animate-in fade-in slide-in-from-bottom-8 duration-700 pb-24">
+            {/* Payment Activation Banner */}
+            {activationBanner === 'activating' && (
+                <div className={`p-6 rounded-[32px] border flex items-center gap-5 ${isDarkMode ? 'bg-indigo-500/5 border-indigo-500/20' : 'bg-indigo-50 border-indigo-200'}`}>
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${isDarkMode ? 'bg-indigo-500/10 text-indigo-400' : 'bg-indigo-100 text-indigo-600'}`}>
+                        <Loader2 size={22} className="animate-spin" />
+                    </div>
+                    <div className="flex-1">
+                        <p className={`text-sm font-black uppercase italic tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Payment Received</p>
+                        <p className={`text-[11px] font-bold uppercase tracking-wider mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            PayHere confirmed your payment — activating your subscription. This usually takes under a minute.
+                        </p>
+                    </div>
+                </div>
+            )}
+            {activationBanner === 'activated' && (
+                <div className={`p-6 rounded-[32px] border flex items-center gap-5 ${isDarkMode ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-emerald-50 border-emerald-200'}`}>
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${isDarkMode ? 'bg-emerald-500/10 text-emerald-400' : 'bg-emerald-100 text-emerald-600'}`}>
+                        <CheckCircle2 size={22} />
+                    </div>
+                    <div className="flex-1">
+                        <p className={`text-sm font-black uppercase italic tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Subscription Activated</p>
+                        <p className={`text-[11px] font-bold uppercase tracking-wider mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            Your plan is now active. You have full access to all features.
+                        </p>
+                    </div>
+                    <button onClick={() => setActivationBanner(null)} className={`shrink-0 text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-600 hover:text-slate-400' : 'text-slate-400 hover:text-slate-600'}`}>Dismiss</button>
+                </div>
+            )}
+            {activationBanner === 'cancelled' && (
+                <div className={`p-6 rounded-[32px] border flex items-center gap-5 ${isDarkMode ? 'bg-amber-500/5 border-amber-500/20' : 'bg-amber-50 border-amber-200'}`}>
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${isDarkMode ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-100 text-amber-600'}`}>
+                        <Clock size={22} />
+                    </div>
+                    <div className="flex-1">
+                        <p className={`text-sm font-black uppercase italic tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Payment Cancelled</p>
+                        <p className={`text-[11px] font-bold uppercase tracking-wider mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            You cancelled the payment. No charge was made. You can try again below.
+                        </p>
+                    </div>
+                    <button onClick={() => setActivationBanner(null)} className={`shrink-0 text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-600 hover:text-slate-400' : 'text-slate-400 hover:text-slate-600'}`}>Dismiss</button>
+                </div>
+            )}
+            {activationBanner === 'failed' && (
+                <div className={`p-6 rounded-[32px] border flex items-center gap-5 ${isDarkMode ? 'bg-rose-500/5 border-rose-500/20' : 'bg-rose-50 border-rose-200'}`}>
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${isDarkMode ? 'bg-rose-500/10 text-rose-400' : 'bg-rose-100 text-rose-600'}`}>
+                        <Info size={22} />
+                    </div>
+                    <div className="flex-1">
+                        <p className={`text-sm font-black uppercase italic tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Payment Failed</p>
+                        <p className={`text-[11px] font-bold uppercase tracking-wider mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                            PayHere declined the payment. Please try again with a different card.
+                        </p>
+                    </div>
+                    <button onClick={() => setActivationBanner(null)} className={`shrink-0 text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-600 hover:text-slate-400' : 'text-slate-400 hover:text-slate-600'}`}>Dismiss</button>
+                </div>
+            )}
+
+            {/* Free Trial Active Banner */}
+            {isTrial && trialDaysLeft > 0 && (
+                <div className={`p-8 rounded-[40px] border relative overflow-hidden ${
+                    isDarkMode ? 'bg-amber-500/5 border-amber-500/20' : 'bg-amber-50 border-amber-200'
+                }`}>
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+                        <div className="flex items-center gap-5">
+                            <div className={`w-16 h-16 rounded-3xl flex items-center justify-center ${
+                                isDarkMode ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-amber-100 text-amber-600'
+                            }`}>
+                                <Zap size={28} />
+                            </div>
+                            <div className="space-y-1">
+                                <div className="flex items-center gap-3">
+                                    <h3 className={`text-xl font-black italic uppercase tracking-tight ${
+                                        isDarkMode ? 'text-white' : 'text-slate-900'
+                                    }`}>Free Trial Active</h3>
+                                    <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest border ${
+                                        isDarkMode ? 'bg-amber-500/10 border-amber-500/20 text-amber-400' : 'bg-amber-100 border-amber-200 text-amber-700'
+                                    }`}>
+                                        {trialDaysLeft} {trialDaysLeft === 1 ? 'Day' : 'Days'} Left
+                                    </span>
+                                </div>
+                                <p className={`text-xs font-bold ${
+                                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                                }`}>
+                                    You have <span className={isDarkMode ? 'text-amber-400' : 'text-amber-600'}>unlimited access</span> to all features until {formatSubscriptionDate(trialEndsAt)}. Upgrade to keep your plan after the trial.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            onClick={() => document.getElementById('plans-grid')?.scrollIntoView({ behavior: 'smooth' })}
+                            className={`shrink-0 px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-lg active:scale-95 ${
+                                isDarkMode ? 'bg-amber-500 text-white hover:bg-amber-400 shadow-amber-500/20' : 'bg-amber-500 text-white hover:bg-amber-600 shadow-amber-500/20'
+                            }`}
+                        >
+                            View Plans
+                        </button>
+                    </div>
+                    <div className={`absolute -right-20 -bottom-20 w-64 h-64 rounded-full blur-3xl ${
+                        isDarkMode ? 'bg-amber-500/5' : 'bg-amber-200/30'
+                    }`} />
+                </div>
+            )}
+
+            {/* Trial Expired Banner */}
+            {isTrial && trialDaysLeft === 0 && myPlan?.status === 'EXPIRED' && (
+                <div className={`p-8 rounded-[40px] border ${
+                    isDarkMode ? 'bg-rose-500/5 border-rose-500/20' : 'bg-rose-50 border-rose-200'
+                }`}>
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                        <div className="flex items-center gap-5">
+                            <div className={`w-16 h-16 rounded-3xl flex items-center justify-center ${
+                                isDarkMode ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-rose-100 text-rose-600'
+                            }`}>
+                                <Clock size={28} />
+                            </div>
+                            <div className="space-y-1">
+                                <h3 className={`text-xl font-black italic uppercase tracking-tight ${
+                                    isDarkMode ? 'text-white' : 'text-slate-900'
+                                }`}>Free Trial Expired</h3>
+                                <p className={`text-xs font-bold ${
+                                    isDarkMode ? 'text-slate-400' : 'text-slate-500'
+                                }`}>
+                                    Your 7-day trial has ended. Choose a plan below to continue using SmartBiz.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            onClick={() => document.getElementById('plans-grid')?.scrollIntoView({ behavior: 'smooth' })}
+                            className="shrink-0 px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-widest bg-indigo-600 text-white hover:bg-indigo-500 shadow-lg shadow-indigo-600/20 active:scale-95 transition-all flex items-center gap-3"
+                        >
+                            <ArrowRight size={16} /> Choose a Plan
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* Header Section */}
             <div className={`flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b ${isDarkMode ? 'border-white/5' : 'border-slate-200'}`}>
                 <div className="space-y-2">
@@ -76,17 +280,38 @@ const OwnerSubscription = () => {
                 </div>
 
                 {hasActiveSubscription && (
-                    <div className={`flex items-center gap-4 px-6 py-3 rounded-2xl border transition-all ${isDarkMode ? 'bg-white/5 border-white/5' : 'bg-slate-50 border-slate-200'}`}>
-                        <div className={`w-2.5 h-2.5 rounded-full ${myPlan.status === 'ACTIVE' ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]' : 'bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.5)]'}`} />
-                        <span className={`text-[10px] font-black uppercase tracking-[0.2em] ${isDarkMode ? 'text-white' : 'text-slate-700'}`}>
-                            {myPlan.planName} Tier: {myPlan.status} {myPlan.expiresAt && `• ${myPlan.status === 'EXPIRED' ? 'Expired' : 'Renews'} ${formatSubscriptionDate(myPlan.expiresAt)}`}
-                        </span>
+                    <div className="flex flex-wrap items-center gap-4">
+                        <div className={`flex items-center gap-4 px-6 py-3 rounded-2xl border transition-all ${isDarkMode ? 'bg-white/5 border-white/5' : 'bg-slate-50 border-slate-200'}`}>
+                            <div className={`w-2.5 h-2.5 rounded-full ${
+                                myPlan.status === 'ACTIVE' ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]'
+                                : myPlan.status === 'PENDING_PAYMENT' ? 'bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]'
+                                : 'bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.5)]'
+                            }`} />
+                            <span className={`text-[10px] font-black uppercase tracking-[0.2em] ${isDarkMode ? 'text-white' : 'text-slate-700'}`}>
+                                {myPlan.planName} Tier
+                                {myPlan.canceling
+                                    ? ' • Canceling'
+                                    : myPlan.status === 'PENDING_PAYMENT'
+                                        ? ' • Pending Payment'
+                                        : ` • ${myPlan.status}`}
+                                {myPlan.expiresAt && ` • ${myPlan.status === 'EXPIRED' ? 'Expired' : myPlan.canceling ? 'Access until' : 'Renews'} ${formatSubscriptionDate(myPlan.expiresAt)}`}{!myPlan.expiresAt && myPlan.canceling ? ' • End of billing period' : ''}
+                            </span>
+                        </div>
+                        {myPlan.canceling && (
+                            <span className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest border ${
+                                isDarkMode ? 'bg-amber-500/10 border-amber-500/20 text-amber-400' : 'bg-amber-50 border-amber-200 text-amber-600'
+                            }`}>
+                                {myPlan.expiresAt
+                                    ? `Canceling — Access Until ${formatSubscriptionDate(myPlan.expiresAt)}`
+                                    : 'Canceling — Until End of Billing Period'}
+                            </span>
+                        )}
                     </div>
                 )}
             </div>
 
             {/* Plans Grid */}
-            <div className="space-y-10">
+            <div id="plans-grid" className="space-y-10">
                 <div className="flex items-center gap-4 px-4">
                     <div className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
                     <h2 className={`text-[10px] font-black uppercase tracking-[0.3em] ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Available Deployment Plans</h2>
@@ -105,38 +330,120 @@ const OwnerSubscription = () => {
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
-                        {(() => {
-                            // 1. Group plans by ID to handle monthly/yearly variants in one card
-                            const groupedPlans = availablePlans.reduce((acc, plan) => {
-                                if (!acc[plan.id]) {
-                                    acc[plan.id] = { ...plan, variants: [] };
-                                }
-                                acc[plan.id].variants.push(plan);
-                                return acc;
-                            }, {});
-
-                            return Object.values(groupedPlans).map((planGroup) => {
-                                const isMyPlan = planGroup.id == myPlan?.planId;
-                                return (
-                                    <PricingCard
-                                        key={planGroup.id}
-                                        dark={isDarkMode}
-                                        plan={planGroup}
-                                        variants={planGroup.variants}
-                                        isActive={isMyPlan}
-                                        activeCycle={isMyPlan ? myPlan.billingCycle : 'MONTHLY'}
-                                        status={isMyPlan ? myPlan.status : 'ACTIVE'}
-                                        expiresAt={isMyPlan ? myPlan.expiresAt : null}
-                                        isOwnerView={true}
-                                        actionText={isMyPlan ? "Active Plan" : "Upgrade Restricted"}
-                                        onAction={null}
-                                    />
-                                );
-                            });
-                        })()}
+                        {Object.values(groupedPlans).map((planGroup, idx, arr) => {
+                            const isMyPlan = planGroup.id == myPlan?.planId;
+                            // Mark middle plan as most popular if no explicit flag
+                            const isPopular = planGroup.isPopular || (arr.length >= 3 && idx === 1);
+                            // During trial: show upgrade button on all plans (trial user should pick a plan)
+                            const cardActionText = isMyPlan && isTrial ? 'Upgrade Now' : isMyPlan ? 'Active Plan' : 'Upgrade';
+                            const cardOnAction = (isMyPlan && isTrial) || !isMyPlan
+                                ? (variant) => openCheckout(planGroup, variant?.durationType || 'MONTHLY')
+                                : null;
+                            return (
+                                <PricingCard
+                                    key={planGroup.id}
+                                    dark={isDarkMode}
+                                    plan={planGroup}
+                                    variants={planGroup.variants}
+                                    isActive={isMyPlan && !isTrial}
+                                    isPopular={isPopular}
+                                    activeCycle={isMyPlan ? myPlan.billingCycle : 'MONTHLY'}
+                                    status={isMyPlan ? myPlan.status : 'ACTIVE'}
+                                    expiresAt={isMyPlan ? myPlan.expiresAt : null}
+                                    isOwnerView={true}
+                                    actionText={cardActionText}
+                                    onAction={cardOnAction}
+                                />
+                            );
+                        })}
                     </div>
                 )}
             </div>
+
+            {/* Plan Comparison Table */}
+            {availablePlans.length > 0 && (
+                <div className="space-y-6">
+                    <button
+                        onClick={() => setShowComparison(!showComparison)}
+                        className={`w-full flex items-center justify-between p-6 rounded-[24px] border transition-all ${isDarkMode ? 'bg-white/[0.02] border-white/5 hover:border-indigo-500/30' : 'bg-white border-slate-100 hover:border-slate-200 shadow-sm'}`}
+                    >
+                        <div className="flex items-center gap-3">
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isDarkMode ? 'bg-indigo-500/10 text-indigo-400' : 'bg-indigo-50 text-indigo-600'}`}>
+                                <BarChart3 size={18} />
+                            </div>
+                            <div className="text-left">
+                                <p className={`text-sm font-black uppercase tracking-wider ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Plan Comparison</p>
+                                <p className={`text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Side-by-side feature & limit breakdown</p>
+                            </div>
+                        </div>
+                        {showComparison ? <ChevronUp size={20} className={isDarkMode ? 'text-slate-500' : 'text-slate-400'} /> : <ChevronDown size={20} className={isDarkMode ? 'text-slate-500' : 'text-slate-400'} />}
+                    </button>
+
+                    {showComparison && (
+                        <div className={`rounded-[24px] border overflow-hidden ${isDarkMode ? 'bg-[#15161c] border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead>
+                                        <tr className={`border-b ${isDarkMode ? 'border-white/5' : 'border-slate-100'}`}>
+                                            <th className={`text-left p-5 text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Feature / Limit</th>
+                                            {Object.values(groupedPlans).map(pg => (
+                                                <th key={pg.id} className={`text-center p-5 text-xs font-black uppercase tracking-wider italic ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                                    {pg.name}
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {/* Price Row */}
+                                        <tr className={`border-b ${isDarkMode ? 'border-white/5' : 'border-slate-50'}`}>
+                                            <td className={`p-5 text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>Monthly Price</td>
+                                            {Object.values(groupedPlans).map(pg => {
+                                                const monthly = pg.variants?.find(v => v.durationType === 'MONTHLY')?.monthlyPrice ?? pg.monthlyPrice ?? pg.price ?? 0;
+                                                return (
+                                                    <td key={pg.id} className="p-5 text-center">
+                                                        <span className={`text-sm font-black italic tracking-tighter ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>LKR {monthly.toLocaleString()}</span>
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                        {/* Limits Rows */}
+                                        {(() => {
+                                            const allLimitKeys = new Set();
+                                            Object.values(groupedPlans).forEach(pg => {
+                                                const limits = pg.limits || pg.variants?.[0]?.limits || [];
+                                                (Array.isArray(limits) ? limits : Object.entries(limits).map(([k,v]) => ({ limitKey: k, limitValue: v }))).forEach(l => {
+                                                    allLimitKeys.add((l.limitKey || l.key || l.name || '').replace(/_/g, ' '));
+                                                });
+                                            });
+                                            return Array.from(allLimitKeys).filter(Boolean).map((key, idx) => (
+                                                <tr key={key} className={`${isDarkMode ? 'border-white/5' : 'border-slate-50'} ${idx % 2 === 0 ? (isDarkMode ? 'bg-white/[0.01]' : 'bg-slate-50/50') : ''}`}>
+                                                    <td className={`p-5 text-xs font-bold uppercase tracking-wider ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>{key}</td>
+                                                    {Object.values(groupedPlans).map(pg => {
+                                                        const limits = pg.limits || pg.variants?.[0]?.limits || [];
+                                                        const limitArr = Array.isArray(limits) ? limits : Object.entries(limits).map(([k,v]) => ({ limitKey: k, limitValue: v }));
+                                                        const match = limitArr.find(l => (l.limitKey || l.key || l.name || '').replace(/_/g, ' ') === key);
+                                                        const val = match?.limitValue ?? match?.value;
+                                                        const isUnlimited = val === -1;
+                                                        return (
+                                                            <td key={pg.id} className="p-5 text-center">
+                                                                {isUnlimited ? (
+                                                                    <CheckCircle2 size={16} className="mx-auto text-emerald-500" />
+                                                                ) : (
+                                                                    <span className={`text-xs font-black italic ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{val?.toLocaleString() ?? '—'}</span>
+                                                                )}
+                                                            </td>
+                                                        );
+                                                    })}
+                                                </tr>
+                                            ));
+                                        })()}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Support Section */}
             <div className={`pt-20 border-t flex flex-col md:flex-row items-center justify-between gap-10 ${isDarkMode ? 'border-white/5' : 'border-slate-200'}`}>
@@ -159,6 +466,14 @@ const OwnerSubscription = () => {
                     <span>Contact Authority</span>
                 </button>
             </div>
+
+            <CheckoutModal
+                isOpen={isCheckoutOpen}
+                onClose={() => setIsCheckoutOpen(false)}
+                plan={checkoutPlan}
+                selectedCycle={checkoutCycle}
+            />
+
         </div>
     );
 };

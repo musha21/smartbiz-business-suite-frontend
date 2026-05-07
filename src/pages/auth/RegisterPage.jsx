@@ -88,7 +88,7 @@ const RegisterPage = () => {
                 <div className="w-full max-w-md space-y-10">
                     <div>
                         <h2 className="text-4xl font-black text-slate-800 tracking-tight">Create Account</h2>
-                        <p className="text-slate-500 mt-2 font-semibold">Start your 14-day free trial. No credit card required.</p>
+                        <p className="text-slate-500 mt-2 font-semibold">Start your 7-day free trial. No credit card required.</p>
                     </div>
 
                     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
