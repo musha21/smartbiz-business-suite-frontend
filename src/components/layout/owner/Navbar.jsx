@@ -37,17 +37,17 @@ const Navbar = ({ onMenuClick }) => {
             {/* Left Section: Business Identity */}
             <div className="flex items-center gap-10 flex-1">
 
-                <Link to="/profile" className={`hidden lg:flex items-center gap-4 py-2.5 px-6 border rounded-[20px] group transition-all hover:opacity-80 ${isDarkMode ? 'bg-white/[0.03] border-white/5 hover:bg-white/[0.05]' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'}`}>
-                    <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500">
-                        <Activity size={18} />
+                <Link to="/profile" className={`hidden lg:flex items-center gap-5 py-3 px-8 border rounded-[24px] group transition-all hover:opacity-80 ${isDarkMode ? 'bg-white/[0.03] border-white/5 hover:bg-white/[0.05]' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'}`}>
+                    <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 flex items-center justify-center text-emerald-500 shadow-lg shadow-emerald-500/5">
+                        <Activity size={24} />
                     </div>
                     <div>
-                        <h2 className={`text-xs font-black uppercase tracking-wider leading-none mb-1 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                        <h2 className={`text-sm font-black uppercase tracking-wider leading-none mb-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                             {profile?.businessName || 'SmartBiz'}
                         </h2>
-                        <div className="flex items-center gap-1.5">
-                            <span className="w-1 h-1 rounded-full bg-emerald-500" />
-                            <span className={`text-[9px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Status</span>
+                        <div className="flex items-center gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
+                            <span className={`text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Live Infrastructure</span>
                         </div>
                     </div>
                 </Link>
@@ -89,7 +89,7 @@ const Navbar = ({ onMenuClick }) => {
                 </div>
 
                 <div className="flex items-center gap-4">
-                    <NotificationCenter />
+                    {/* <NotificationCenter /> */}
 
                     <div className="flex flex-col items-end hidden sm:flex">
                         <span className={`text-[10px] font-black uppercase tracking-widest leading-none mb-1 ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>Status</span>

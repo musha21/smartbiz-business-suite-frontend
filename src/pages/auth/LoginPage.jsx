@@ -22,6 +22,8 @@ const loginSchema = z.object({
     password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
+import PlatformLogo from '../../components/ui/PlatformLogo';
+
 const LoginPage = () => {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -80,8 +82,8 @@ const LoginPage = () => {
                 <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-purple-500/10 rounded-full blur-[100px] translate-y-1/2 -translate-x-1/2"></div>
 
                 <div className="relative z-10 max-w-lg">
-                    <div className="w-14 h-14 bg-indigo-600 rounded-[1.25rem] flex items-center justify-center shadow-2xl shadow-indigo-500/40 mb-10">
-                        <Shield className="text-white" size={28} />
+                    <div className="mb-12">
+                        <PlatformLogo height={60} />
                     </div>
 
                     <h1 className="text-5xl font-black text-white mb-8 tracking-tighter leading-[1.1]">

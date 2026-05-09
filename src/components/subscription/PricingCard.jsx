@@ -14,7 +14,8 @@ const PricingCard = ({
     actionText = 'Select Plan',
     isOwnerView = false,
     dark = false,
-    isPopular = false
+    isPopular = false,
+    disabled = false
 }) => {
     // 1. Manage billing cycle state (init from activeCycle if provided)
     const [selectedCycle, setSelectedCycle] = useState(activeCycle || 'MONTHLY');
@@ -177,15 +178,15 @@ const PricingCard = ({
                 </div>
 
                 <button
-                    disabled={isActive}
+                    disabled={disabled || (isActive && !onAction)}
                     onClick={() => onAction && onAction(currentVariant)}
-                    className={`w-full h-20 rounded-[30px] font-black text-[11px] uppercase tracking-[0.3em] transition-all flex items-center justify-center gap-4 active:scale-95 ${isActive
+                    className={`w-full h-20 rounded-[30px] font-black text-[11px] uppercase tracking-[0.3em] transition-all flex items-center justify-center gap-4 active:scale-95 ${isActive && !onAction
                         ? 'bg-white/5 border border-white/10 text-slate-600 cursor-default'
                         : 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-2xl shadow-indigo-600/30'
                         }`}
                 >
-                    {isActive ? <Shield size={20} /> : (isOwnerView ? <Contact size={20} /> : <Zap size={20} />)}
-                    <span>{isActive ? 'Active Plan' : actionText}</span>
+                    {isActive && !onAction ? <Shield size={20} /> : (isOwnerView ? <Contact size={20} /> : <Zap size={20} />)}
+                    <span>{isActive && !onAction ? 'Active Plan' : actionText}</span>
                 </button>
 
                 <div className="absolute -right-20 -bottom-20 w-60 h-60 bg-indigo-500/5 rounded-full blur-[100px] group-hover:bg-indigo-500/10 transition-colors duration-700" />
@@ -304,13 +305,13 @@ const PricingCard = ({
             )}
 
             <Button
-                variant={isActive ? 'outline' : 'primary'}
-                disabled={isActive}
+                variant={isActive && !onAction ? 'outline' : 'primary'}
+                disabled={disabled || (isActive && !onAction)}
                 onClick={() => onAction && onAction(currentVariant)}
                 className="w-full h-16 rounded-[24px] group text-[11px] font-black uppercase tracking-widest"
-                icon={isActive ? null : (isOwnerView ? Contact : null)}
+                icon={isActive && !onAction ? null : (isOwnerView ? Contact : null)}
             >
-                {isActive ? 'Active Plan' : actionText}
+                {isActive && !onAction ? 'Active Plan' : actionText}
             </Button>
         </div>
     );

@@ -73,36 +73,31 @@ const Sidebar = () => {
         .join('');
 
     return (
-        <aside className={`w-72 border-r flex flex-col font-sans ${isDarkMode ? 'bg-[#0c0d10] border-white/5 text-slate-400' : 'bg-white border-slate-200 text-slate-600'}`}>
+        <aside className={`w-60 border-r flex flex-col font-sans ${isDarkMode ? 'bg-[#0c0d10] border-white/5 text-slate-400' : 'bg-white border-slate-200 text-slate-600'}`}>
             {/* Logo Section */}
-            <div className="p-10 mb-2">
-                <Link to="/profile" className="flex items-center gap-4 group cursor-pointer transition-all hover:opacity-80">
+            <div className="p-2 mb-0 text-center">
+                <Link to="/profile" className="flex flex-col items-center group cursor-pointer transition-all hover:opacity-80">
                     {profile?.logo ? (
-                        <div className="w-14 h-14 rounded-[20px] overflow-hidden border border-white/10">
-                            <img src={profile.logo} alt="Logo" className="w-full h-full object-cover" />
-                        </div>
+                        <img src={profile.logo} alt="Logo" className="w-40 h-40 object-contain" />
                     ) : (
-                        <div className="w-14 h-14 bg-indigo-600 rounded-[20px] flex items-center justify-center font-black text-white text-2xl shadow-indigo-600/20 group-hover:bg-indigo-500 transition-colors">
+                        <div className="w-20 h-20 bg-indigo-600 rounded-2xl flex items-center justify-center font-black text-white text-3xl shadow-xl shadow-indigo-600/20">
                             {profile?.businessName?.[0] || 'SB'}
                         </div>
                     )}
-                    <div>
-                        <h1 className={`text-2xl font-black tracking-tighter italic uppercase leading-none ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                            {profile?.businessName || 'SmartBiz'}
-                        </h1>
-                        <p className={`text-[9px] font-black uppercase tracking-[0.3em] mt-1.5 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Business Intelligence</p>
-                    </div>
                 </Link>
             </div>
+            <div className={`mx-10 border-b mb-4 ${isDarkMode ? 'border-white/5' : 'border-slate-100'}`} />
 
             {/* Navigation Sections */}
-            <div className="flex-1 overflow-y-auto px-6 pb-10">
+            <div className="flex-1 overflow-y-auto px-6 pt-2 pb-10">
                 {filteredSections.map((section, idx) => (
 
-                    <div key={idx} className="mb-10 last:mb-0">
-                        <p className="px-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 mb-6 opacity-60">
-                            {section.title}
-                        </p>
+                    <div key={idx} className="mb-6 last:mb-0">
+                        {section.title !== 'Management' && (
+                            <p className="px-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-700 mb-4 opacity-60">
+                                {section.title}
+                            </p>
+                        )}
                         <nav className="space-y-1">
                             {section.items.map((item) => {
                                 const isActive = location.pathname === item.path;

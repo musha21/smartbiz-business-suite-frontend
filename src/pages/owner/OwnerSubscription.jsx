@@ -45,7 +45,7 @@ const OwnerSubscription = () => {
 
     // 2. Fetch My Current Plan (Owner specific)
     const {
-        data: myPlan,
+        data: myPlanData,
         isLoading: isMyPlanLoading,
         error: myPlanError
     } = useQuery({
@@ -53,10 +53,13 @@ const OwnerSubscription = () => {
         queryFn: subscriptionService.fetchMyPlan,
         // Auto-poll every 5s while PENDING_PAYMENT so the banner updates when IPN fires
         refetchInterval: (query) => {
-            const s = (query.state.data?.status || '').toUpperCase();
+            const raw = query.state.data;
+            const s = (raw?.data?.status || raw?.status || '').toUpperCase();
             return s === 'PENDING_PAYMENT' ? 5000 : false;
         },
     });
+    // Defensive unwrap — service may return { data: {...} } or the plan directly
+    const myPlan = myPlanData?.data || myPlanData || null;
 
     const isLoading = isPlansLoading || isMyPlanLoading;
     const error = plansError || myPlanError;
@@ -87,6 +90,29 @@ const OwnerSubscription = () => {
             return () => clearTimeout(t);
         }
     }, [activationBanner]);
+
+    // Show expiry notification toast
+    useEffect(() => {
+        if (!isLoading && myPlan?.isTrial) {
+            const trialEndsAt = myPlan?.expiresAt;
+            const daysLeft = trialEndsAt
+                ? Math.max(0, Math.ceil((new Date(trialEndsAt) - new Date()) / (1000 * 60 * 60 * 24)))
+                : 0;
+            
+            if (daysLeft === 0) {
+                toast.error('Your free trial has expired. Please upgrade to a paid plan to continue.', {
+                    toastId: 'trial-expired-toast',
+                    autoClose: false,
+                    position: 'top-right'
+                });
+            } else if (daysLeft <= 3) {
+                toast.warning(`Your free trial expires in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}. Upgrade soon!`, {
+                    toastId: 'trial-warning-toast',
+                    position: 'top-right'
+                });
+            }
+        }
+    }, [isLoading, myPlan?.isTrial, myPlan?.expiresAt]);
 
     const [checkoutPlan, setCheckoutPlan] = useState(null);
     const [checkoutCycle, setCheckoutCycle] = useState('MONTHLY');
@@ -310,6 +336,41 @@ const OwnerSubscription = () => {
                 )}
             </div>
 
+            {/* Expiry Warning — shown only when ≤ 7 days remaining or already expired */}
+            {(() => {
+                if (!myPlan?.expiresAt || myPlan?.isTrial) return null;
+                const daysLeft = Math.ceil((new Date(myPlan.expiresAt) - new Date()) / 86400000);
+                if (daysLeft > 7) return null;
+                const expired = daysLeft <= 0;
+                const label = expired ? 'Subscription Expired'
+                    : daysLeft === 1 ? 'Expires Tomorrow'
+                    : `${daysLeft} Days Remaining`;
+                const sub = expired
+                    ? 'Your plan has expired. Renew to restore access.'
+                    : `Your plan expires on ${formatSubscriptionDate(myPlan.expiresAt)}.`;
+                const bg   = expired ? (isDarkMode ? 'bg-rose-500/5 border-rose-500/20'   : 'bg-rose-50 border-rose-200')   : (isDarkMode ? 'bg-amber-500/5 border-amber-500/20'   : 'bg-amber-50 border-amber-200');
+                const icon = expired ? (isDarkMode ? 'bg-rose-500/10 text-rose-400'        : 'bg-rose-100 text-rose-600')        : (isDarkMode ? 'bg-amber-500/10 text-amber-400'        : 'bg-amber-100 text-amber-600');
+                const text = expired ? (isDarkMode ? 'text-rose-400'                       : 'text-rose-600')                       : (isDarkMode ? 'text-amber-400'                       : 'text-amber-600');
+                const btn  = expired ? 'bg-rose-600 text-white hover:bg-rose-500 shadow-rose-600/20'   : 'bg-amber-500 text-white hover:bg-amber-600 shadow-amber-500/20';
+                return (
+                    <div className={`p-6 rounded-[32px] border flex items-center gap-5 ${bg}`}>
+                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${icon}`}>
+                            <Clock size={22} />
+                        </div>
+                        <div className="flex-1">
+                            <p className={`text-[10px] font-black uppercase tracking-widest ${text}`}>{label}</p>
+                            <p className={`text-[11px] font-bold uppercase tracking-wider mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>{sub}</p>
+                        </div>
+                        <button
+                            onClick={() => document.getElementById('plans-grid')?.scrollIntoView({ behavior: 'smooth' })}
+                            className={`shrink-0 px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest transition-all active:scale-95 flex items-center gap-2 shadow-lg ${btn}`}
+                        >
+                            <ArrowRight size={14} /> Renew Plan
+                        </button>
+                    </div>
+                );
+            })()}
+
             {/* Plans Grid */}
             <div id="plans-grid" className="space-y-10">
                 <div className="flex items-center gap-4 px-4">
@@ -332,27 +393,54 @@ const OwnerSubscription = () => {
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
                         {Object.values(groupedPlans).map((planGroup, idx, arr) => {
                             const isMyPlan = planGroup.id == myPlan?.planId;
+                            const isFreePlan = (planGroup.code || planGroup.planCode || '').toUpperCase() === 'FREE' || 
+                                             (planGroup.variants && (planGroup.variants[0]?.price === 0 || planGroup.variants[0]?.monthlyPrice === 0));
+                            const trialExpired = isTrial && trialDaysLeft === 0;
+
                             // Mark middle plan as most popular if no explicit flag
                             const isPopular = planGroup.isPopular || (arr.length >= 3 && idx === 1);
-                            // During trial: show upgrade button on all plans (trial user should pick a plan)
-                            const cardActionText = isMyPlan && isTrial ? 'Upgrade Now' : isMyPlan ? 'Active Plan' : 'Upgrade';
-                            const cardOnAction = (isMyPlan && isTrial) || !isMyPlan
+                            
+                            // 1. Determine Button Text & Action
+                            let cardActionText = 'Upgrade';
+                            let cardDisabled = false;
+                            
+                            if (isMyPlan) {
+                                if (isTrial) {
+                                    cardActionText = trialExpired ? 'Trial Ended' : 'Upgrade Now';
+                                    // If trial is over, they can't "select" it again if it's the free plan
+                                    if (isFreePlan && trialExpired) cardDisabled = true;
+                                } else {
+                                    cardActionText = 'Active Plan';
+                                }
+                            } else {
+                                // If this is the free plan but user already had/has a trial or paid plan, it's inactive
+                                if (isFreePlan && (isTrial || myPlan)) {
+                                    cardActionText = 'Inactive';
+                                    cardDisabled = true;
+                                }
+                            }
+
+                            // 2. Define action handler
+                            // Allow checkout if it's not the active paid plan AND not a disabled free plan
+                            const onAction = (!cardDisabled && (!isMyPlan || isTrial))
                                 ? (variant) => openCheckout(planGroup, variant?.durationType || 'MONTHLY')
                                 : null;
+
                             return (
                                 <PricingCard
                                     key={planGroup.id}
                                     dark={isDarkMode}
                                     plan={planGroup}
                                     variants={planGroup.variants}
-                                    isActive={isMyPlan && !isTrial}
+                                    isActive={isMyPlan}
                                     isPopular={isPopular}
                                     activeCycle={isMyPlan ? myPlan.billingCycle : 'MONTHLY'}
                                     status={isMyPlan ? myPlan.status : 'ACTIVE'}
                                     expiresAt={isMyPlan ? myPlan.expiresAt : null}
                                     isOwnerView={true}
                                     actionText={cardActionText}
-                                    onAction={cardOnAction}
+                                    onAction={onAction}
+                                    disabled={cardDisabled}
                                 />
                             );
                         })}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../../context/ThemeContext';
+import PlatformLogo from './PlatformLogo';
 
 const SplashScreen = ({ onComplete }) => {
     const { isDarkMode } = useTheme();
@@ -23,35 +24,25 @@ const SplashScreen = ({ onComplete }) => {
 
     return (
         <div
-            className={`fixed inset-0 z-[100] flex flex-col items-center justify-center transition-opacity duration-500 ${
-                fadeOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
-            } ${isDarkMode ? 'bg-[#0c0d10]' : 'bg-white'}`}
+            className={`fixed inset-0 z-[100] flex flex-col items-center justify-center transition-opacity duration-500 ${fadeOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                } ${isDarkMode ? 'bg-[#0c0d10]' : 'bg-white'}`}
         >
             {/* Logo Mark */}
-            <div className="relative mb-10">
-                <div className="w-24 h-24 rounded-[28px] bg-gradient-to-tr from-indigo-600 to-violet-700 flex items-center justify-center shadow-2xl shadow-indigo-600/30 animate-pulse">
-                    <span className="text-white font-black text-4xl italic tracking-tighter">SB</span>
-                </div>
+            <div className="relative mb-12">
+                <PlatformLogo height={80} />
                 {/* Orbiting dot */}
-                <div className="absolute inset-0 animate-spin" style={{ animationDuration: '2s' }}>
-                    <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-indigo-400 shadow-[0_0_10px_rgba(99,102,241,0.8)]" />
+                <div className="absolute -inset-4 animate-spin" style={{ animationDuration: '3s' }}>
+                    <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-indigo-500 shadow-[0_0_15px_rgba(99,102,241,0.8)]" />
                 </div>
             </div>
 
             {/* Brand Name */}
-            <h1
-                className={`text-5xl font-black italic uppercase tracking-tighter leading-none mb-3 ${
-                    isDarkMode ? 'text-white' : 'text-slate-900'
-                }`}
-            >
-                SmartBiz
-            </h1>
+          
 
             {/* Tagline */}
             <p
-                className={`text-[10px] font-black uppercase tracking-[0.3em] mb-12 ${
-                    isDarkMode ? 'text-slate-600' : 'text-slate-400'
-                }`}
+                className={`text-[10px] font-black uppercase tracking-[0.3em] mb-12 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'
+                    }`}
             >
                 Business Intelligence
             </p>
@@ -71,9 +62,8 @@ const SplashScreen = ({ onComplete }) => {
 
             {/* Loading Text */}
             <p
-                className={`mt-6 text-[10px] font-black uppercase tracking-[0.2em] animate-pulse ${
-                    isDarkMode ? 'text-slate-700' : 'text-slate-300'
-                }`}
+                className={`mt-6 text-[10px] font-black uppercase tracking-[0.2em] animate-pulse ${isDarkMode ? 'text-slate-700' : 'text-slate-300'
+                    }`}
             >
                 Loading your workspace
             </p>

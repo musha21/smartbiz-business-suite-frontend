@@ -25,6 +25,8 @@ const registerSchema = z.object({
     businessName: z.string().min(2, 'Business name is required'),
 });
 
+import PlatformLogo from '../../components/ui/PlatformLogo';
+
 const RegisterPage = () => {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -60,8 +62,8 @@ const RegisterPage = () => {
                 <div className="absolute bottom-0 left-0 w-96 h-96 bg-rose-500/10 rounded-full blur-3xl -translate-x-1/2 translate-y-1/2"></div>
 
                 <div className="relative z-10 text-center max-w-lg">
-                    <div className="w-20 h-20 bg-indigo-600 rounded-[2rem] mx-auto mb-10 flex items-center justify-center shadow-2xl shadow-indigo-500/50 rotate-12">
-                        <BusinessIcon className="text-white text-4xl" />
+                    <div className="mb-12 flex justify-center">
+                        <PlatformLogo height={70} />
                     </div>
                     <h1 className="text-5xl font-black text-white mb-6 tracking-tighter italic">
                         JOIN THE <span className="text-indigo-400">SMART</span> ERA.

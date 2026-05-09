@@ -11,6 +11,8 @@ import {
 } from '@mui/icons-material';
 import AssignSubscriptionModal from '../../../pages/admin/AssignSubscriptionModal';
 
+import PlatformLogo from '../../ui/PlatformLogo';
+
 const AdminSidebar = () => {
     const [isAssignModalOpen, setIsAssignModalOpen] = React.useState(false);
 
@@ -25,13 +27,8 @@ const AdminSidebar = () => {
     return (
         <aside className="w-64 bg-[#0c0d10] border-r border-white/5 text-slate-400 min-h-screen flex flex-col font-sans transition-all duration-300">
             {/* Logo Section */}
-            <div className="p-8 pb-10 flex items-center gap-4">
-                <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center font-black text-xl shadow-lg shadow-indigo-600/30 text-white transform hover:rotate-12 transition-transform">
-                    <CreditCardIcon />
-                </div>
-                <div className="flex flex-col">
-                    <span className="text-lg font-black tracking-tight text-white leading-tight">SMART<span className="text-indigo-500">BIZ</span></span>
-                </div>
+            <div className="p-8 pb-10">
+                <PlatformLogo height={32} />
             </div>
 
             {/* Navigation */}
