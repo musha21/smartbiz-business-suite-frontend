@@ -7,6 +7,7 @@ import { CurrencyProvider } from './context/CurrencyContext';
 
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
+import LandingPage from './pages/landing/LandingPage';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import ProtectedRoute from './routes/ProtectedRoute';
@@ -20,6 +21,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import Businesses from './pages/admin/Businesses';
 import AdminLogs from './pages/admin/AdminLogs';
 import AdminPlans from './pages/admin/AdminPlans';
+import AdminTestimonials from './pages/admin/AdminTestimonials';
 import AIAnalytics from './pages/admin/AIAnalytics';
 
 // Owner Pages
@@ -83,7 +85,8 @@ const App = () => {
               <PrintStyles />
               <KeyboardShortcuts>
               <Routes>
-                {/* login/register routes */}
+                {/* Public Routes */}
+                <Route path="/" element={<LandingPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
 
@@ -92,6 +95,7 @@ const App = () => {
                   <Route element={<AdminLayout />}>
                     <Route path="/admin/dashboard" element={<AdminDashboard />} />
                     <Route path="/admin/plans" element={<AdminPlans />} />
+                    <Route path="/admin/testimonials" element={<AdminTestimonials />} />
                     <Route path="/admin/businesses" element={<Businesses />} />
                     <Route path="/admin/usage-logs" element={<AdminLogs />} />
                     <Route path="/admin/ai-usage" element={<AIAnalytics />} />
@@ -108,7 +112,6 @@ const App = () => {
 
                   {/* Dashboard & Other Pages (With Layout) */}
                   <Route element={<OwnerLayout />}>
-                    <Route path="/" element={<Navigate to="/dashboard" replace />} />
                     <Route path="/dashboard" element={<OwnerDashboard />} />
                     <Route path="/profile" element={<ProfileEdit />} />
                     <Route path="/subscription" element={<OwnerSubscription />} />
@@ -135,7 +138,7 @@ const App = () => {
                   </Route>
                 </Route>
 
-                <Route path="*" element={<Navigate to="/login" replace />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
               </KeyboardShortcuts>
             </BrowserRouter>

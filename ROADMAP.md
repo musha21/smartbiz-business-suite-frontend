@@ -25,6 +25,13 @@ This document outlines the planned features, technical improvements, and long-te
 - [x] **Floating Action Button (Mobile)**: Add a mobile-optimized FAB for primary actions on list screens (e.g., add product, create invoice). (COMPLETED)
 - [x] **Print-Optimized Styles**: Create dedicated print media queries for invoices, reports, and receipts. (COMPLETED)
 - [x] **Data Density Toggle**: Allow users to switch between compact and comfortable row heights in data tables. (COMPLETED)
+- [x] **Subscription Integration**: Fetch and display admin-created plans for guest visitors. (COMPLETED)
+- [x] **Informational Pricing**: Show features and pricing without forcing selection until login. (COMPLETED)
+- [x] **Dark Aesthetic & Animations**: Implement premium dark theme with Dala-style scroll reveals. (COMPLETED)
+- [ ] **SEO Optimization**: Add meta tags, Open Graph (OG) tags for social media previews, and Sitemap generation.
+- [ ] **Social Proof (Trust Bar)**: Implement a "Trusted by Industry Leaders" logo loop and client testimonials.
+- [ ] **Advanced FAQ Section**: Searchable accordion for pre-sale questions (Billing, Security, Support).
+- [ ] **Contact & Support**: Functional lead-capture form and optional live chat integration (e.g., Tawk.to).
 
 ### Authentication
 - [ ] **Google Sign-In (OAuth 2.0)**: Add "Sign in with Google" option on login/register pages. Backend: integrate Google OAuth2 token verification, auto-create user on first login, link existing accounts by email. Frontend: Google sign-in button, token exchange flow, and account linking UI.
@@ -94,3 +101,4 @@ This document outlines the planned features, technical improvements, and long-te
 - [x] Core Inventory Management
 - [x] Basic Invoicing & PDF Generation
 - [x] Admin Governance Portal
+- [x] Premium Landing Page & Guest Pricing

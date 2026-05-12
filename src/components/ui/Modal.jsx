@@ -44,9 +44,9 @@ const Modal = ({
     const contentItems = (
         <>
             {/* Header */}
-            <div className={`flex items-center justify-between px-10 py-8 ${dark ? 'border-b border-white/5' : 'border-b border-slate-50'} shrink-0`}>
+            <div className={`flex items-center justify-between px-8 py-6 ${dark ? 'border-b border-white/5' : 'border-b border-slate-50'} shrink-0`}>
                 <div>
-                    <h2 className={`text-2xl font-black ${dark ? 'text-white' : 'text-slate-800'} tracking-tight italic uppercase`}>
+                    <h2 className={`text-xl font-black ${dark ? 'text-white' : 'text-slate-800'} tracking-tight italic uppercase`}>
                         {title}
                     </h2>
                 </div>
@@ -61,14 +61,14 @@ const Modal = ({
 
             {/* Body */}
             <div
-                className="flex-grow px-10 py-10 overflow-y-auto overflow-x-visible relative custom-scrollbar"
+                className="flex-grow px-8 py-8 overflow-y-auto overflow-x-visible relative custom-scrollbar"
             >
                 {children}
             </div>
 
             {/* Footer */}
             {footer && (
-                <div className={`px-10 py-8 ${dark ? 'bg-white/[0.01] border-t border-white/5' : 'bg-slate-50 border-t border-slate-50'} shrink-0`}>
+                <div className={`px-8 py-6 ${dark ? 'bg-white/[0.01] border-t border-white/5' : 'bg-slate-50 border-t border-slate-50'} shrink-0`}>
                     {footer}
                 </div>
             )}
@@ -76,7 +76,7 @@ const Modal = ({
     );
 
     return (
-        <div className="fixed inset-0 flex items-center justify-center p-4 sm:p-6 z-[9999]">
+        <div className="fixed inset-0 flex justify-center items-start p-4 sm:p-10 z-[9999] overflow-y-auto">
             {/* Backdrop Layer */}
             <div
                 className={`fixed inset-0 ${dark ? 'bg-[#050608]/80' : 'bg-slate-900/40'} backdrop-blur-sm z-40`}

@@ -15,5 +15,6 @@ export * from './payment.service';
 export * from './admin';
 export * from './owner';
 export * from './dashboard.service';
+export * from './testimonial.service';
 
 export { default } from './axios';

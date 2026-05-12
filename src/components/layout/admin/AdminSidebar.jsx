@@ -7,7 +7,8 @@ import {
     History as HistoryIcon,
     Psychology as AIUsageIcon,
     Layers as PlansIcon,
-    CreditCard as CreditCardIcon
+    CreditCard as CreditCardIcon,
+    ChatBubbleOutline as TestimonialsIcon
 } from '@mui/icons-material';
 import AssignSubscriptionModal from '../../../pages/admin/AssignSubscriptionModal';
 
@@ -19,6 +20,7 @@ const AdminSidebar = () => {
     const menuItems = [
         { name: 'Dashboard', path: '/admin/dashboard', icon: <DashboardIcon sx={{ fontSize: 20 }} /> },
         { name: 'Subscription Plans', path: '/admin/plans', icon: <PlansIcon sx={{ fontSize: 20 }} /> },
+        { name: 'Testimonials', path: '/admin/testimonials', icon: <TestimonialsIcon sx={{ fontSize: 20 }} /> },
         { name: 'Businesses', path: '/admin/businesses', icon: <BusinessIcon sx={{ fontSize: 20 }} /> },
         { name: 'Usage Logs', path: '/admin/usage-logs', icon: <HistoryIcon sx={{ fontSize: 20 }} /> },
         { name: 'AI Analytics', path: '/admin/ai-usage', icon: <AIUsageIcon sx={{ fontSize: 20 }} /> },
@@ -56,7 +58,7 @@ const AdminSidebar = () => {
             <div className="px-6 mb-4">
                 <p className="text-[10px] font-black uppercase tracking-widest text-slate-600 mb-4 opacity-70">Management</p>
                 <nav className="space-y-1">
-                    {menuItems.slice(1, 4).map((item) => (
+                    {menuItems.slice(1, 5).map((item) => (
                         <NavLink
                             key={item.path}
                             to={item.path}
@@ -84,7 +86,7 @@ const AdminSidebar = () => {
             <div className="px-6 mb-4">
                 <p className="text-[10px] font-black uppercase tracking-widest text-slate-600 mb-4 opacity-70">Insights</p>
                 <nav className="space-y-1">
-                    {menuItems.slice(4, 5).map((item) => (
+                    {menuItems.slice(5, 6).map((item) => (
                         <NavLink
                             key={item.path}
                             to={item.path}
