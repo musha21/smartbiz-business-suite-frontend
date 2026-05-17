@@ -68,15 +68,15 @@ const Footer = () => {
                         <div className="space-y-3">
                             <div className="saas-font flex items-center gap-3 text-sm text-gray-500">
                                 <Mail size={16} className="text-gray-400" />
-                                <span>support@smartbiz.io</span>
+                                <span>smartbiz237@gmail.com</span>
                             </div>
                             <div className="saas-font flex items-center gap-3 text-sm text-gray-500">
                                 <Phone size={16} className="text-gray-400" />
-                                <span>+1 (555) 123-4567</span>
+                                <span>077-586-8899</span>
                             </div>
                             <div className="saas-font flex items-center gap-3 text-sm text-gray-500">
                                 <MapPin size={16} className="text-gray-400" />
-                                <span>San Francisco, CA</span>
+                                <span>Kandy, Sri Lanka</span>
                             </div>
                         </div>
                     </div>
@@ -149,8 +149,9 @@ const Footer = () => {
 
                 {/* Bottom Bar */}
                 <div className="mt-12 pt-8 flex flex-col md:flex-row items-center justify-between gap-4 border-t border-gray-800">
+                    <p className="text-slate-500 text-sm">Kandy, Sri Lanka</p>
                     <p className="saas-font text-sm text-gray-600">
-                        © {new Date().getFullYear()} SmartBiz. All rights reserved.
+                        &copy; {new Date().getFullYear()} SmartBiz. All rights reserved.
                     </p>
                     
                     {/* Social Links */}

@@ -8,6 +8,8 @@ import PricingSection from '../../components/landing/PricingSection';
 import HowItWorksSection from '../../components/landing/HowItWorksSection';
 import MobileAppSection from '../../components/landing/MobileAppSection';
 import StatsSection from '../../components/landing/StatsSection';
+import FAQSection from '../../components/landing/FAQSection';
+import ContactSection from '../../components/landing/ContactSection';
 import CTASection from '../../components/landing/CTASection';
 import Footer from '../../components/landing/Footer';
 import './LandingPage.css';
@@ -64,7 +66,13 @@ const LandingPage = () => {
                 <LogoLoopSection />
                 <FeaturesSection />
                 <PricingSection />
+                <div className="reveal">
+                    <FAQSection />
+                </div>
                 <HowItWorksSection />
+                <div className="reveal">
+                    <ContactSection />
+                </div>
                 <MobileAppSection />
                 <StatsSection />
                 <CTASection />

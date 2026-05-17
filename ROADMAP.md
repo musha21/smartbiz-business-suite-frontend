@@ -29,7 +29,10 @@ This document outlines the planned features, technical improvements, and long-te
 - [x] **Informational Pricing**: Show features and pricing without forcing selection until login. (COMPLETED)
 - [x] **Dark Aesthetic & Animations**: Implement premium dark theme with Dala-style scroll reveals. (COMPLETED)
 - [ ] **SEO Optimization**: Add meta tags, Open Graph (OG) tags for social media previews, and Sitemap generation.
-- [ ] **Social Proof (Trust Bar)**: Implement a "Trusted by Industry Leaders" logo loop and client testimonials.
+- [ ] **Dynamic Social Proof System**: Implement an admin-editable "Trusted by" logo loop and testimonial management system.
+    - [ ] Backend: PartnerLogo Entity & CRUD APIs
+    - [ ] Admin UI: Logo Management Dashboard (Upload/Toggle/Reorder)
+    - [ ] Landing Page: Dynamic Logo Loop Integration
 - [ ] **Advanced FAQ Section**: Searchable accordion for pre-sale questions (Billing, Security, Support).
 - [ ] **Contact & Support**: Functional lead-capture form and optional live chat integration (e.g., Tawk.to).
 

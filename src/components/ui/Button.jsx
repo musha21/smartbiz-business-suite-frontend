@@ -6,10 +6,13 @@ const Button = ({
     size = 'md',
     className = '',
     loading = false,
+    isLoading = false,
     disabled = false,
     icon: Icon,
     ...props
 }) => {
+    // Support both loading and isLoading props
+    const isActuallyLoading = loading || isLoading;
     const variants = {
         primary: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-200',
         secondary: 'bg-slate-100 text-slate-700 hover:bg-slate-200',
@@ -26,21 +29,21 @@ const Button = ({
 
     return (
         <button
-            disabled={disabled || loading}
+            disabled={disabled || isActuallyLoading}
             className={`
                 flex items-center justify-center gap-2 rounded-2xl font-black uppercase tracking-widest transition-colors disabled:opacity-50 disabled:cursor-not-allowed
-                ${variants[variant]} 
-                ${sizes[size]} 
+                ${variants[variant]}
+                ${sizes[size]}
                 ${className}
             `}
             {...props}
         >
-            {loading ? (
+            {isActuallyLoading ? (
                 <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
             ) : (
                 Icon && <Icon size={size === 'sm' ? 14 : 18} />
             )}
-            <span>{loading ? 'Processing...' : children}</span>
+            <span>{isActuallyLoading ? 'Processing...' : children}</span>
         </button>
     );
 };

@@ -44,6 +44,10 @@ api.interceptors.request.use(
             config.headers.Authorization = `Bearer ${token}`;
         }
 
+        if (config.data instanceof FormData) {
+            delete config.headers['Content-Type'];
+        }
+
         // ✅ HARD BLOCK admin endpoints for non-admin tokens
         const url = config.url || "";
         const isAdminEndpoint = url.startsWith("/admin") || url.includes("/admin/");

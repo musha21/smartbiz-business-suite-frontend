@@ -36,6 +36,7 @@ const ProfileSetup = () => {
     const { isDarkMode } = useTheme();
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [logoPreview, setLogoPreview] = useState(null);
+    const [logoFile, setLogoFile] = useState(null);
 
     const {
         register,
@@ -56,8 +57,10 @@ const ProfileSetup = () => {
     const onSubmit = async (data) => {
         setIsSubmitting(true);
         try {
-            const payload = { ...data, logo: logoPreview };
-            const result = await profileService.createProfile(payload);
+            let result = await profileService.createProfile(data);
+            if (logoFile) {
+                result = await profileService.uploadLogo(logoFile);
+            }
             toast.success('Business profile created successfully!');
             updateProfileState(result);
             navigate('/dashboard');
@@ -72,6 +75,7 @@ const ProfileSetup = () => {
     const handleLogoChange = (e) => {
         const file = e.target.files[0];
         if (file) {
+            setLogoFile(file);
             const reader = new FileReader();
             reader.onloadend = () => {
                 setLogoPreview(reader.result);

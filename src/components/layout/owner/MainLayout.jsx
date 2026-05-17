@@ -5,6 +5,7 @@ import Navbar from './Navbar';
 import Breadcrumb from '../../ui/Breadcrumb';
 import NetworkStatus from '../../ui/NetworkStatus';
 import FloatingActionButton from '../../ui/FloatingActionButton';
+import ChatbotWidget from '../../ui/ChatbotWidget';
 import { useTheme } from '../../../context/ThemeContext';
 import { Plus } from 'lucide-react';
 
@@ -14,6 +15,8 @@ const FAB_ROUTES = {
     '/suppliers': { icon: Plus, path: '/suppliers' },
     '/expenses': { icon: Plus, path: '/expenses' },
     '/invoices': { icon: Plus, path: '/pos' },
+    '/purchase-orders': { icon: Plus, path: '/purchase-orders' },
+    '/reorder-alerts': { icon: Plus, path: '/reorder-alerts' },
 };
 
 const MainLayout = () => {
@@ -66,6 +69,7 @@ const MainLayout = () => {
             </div>
 
             <NetworkStatus />
+            <ChatbotWidget />
             {fab && (
                 <FloatingActionButton
                     icon={fab.icon}

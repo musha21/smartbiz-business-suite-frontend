@@ -16,5 +16,12 @@ export * from './admin';
 export * from './owner';
 export * from './dashboard.service';
 export * from './testimonial.service';
+export * from './partnerLogo.service';
+export * from './faq.service';
+export * from './stats.service';
+export * from './hero.service';
+export * from './trustBar.service';
+export * from './procurement.service';
+export * from './supplierExtended.service';
 
 export { default } from './axios';

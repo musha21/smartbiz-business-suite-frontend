@@ -35,6 +35,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { CircularProgress } from '@mui/material';
 import { formatLKR } from '../../utils/formatters';
 import OnboardingModal from '../../components/ui/OnboardingModal';
+import ReorderAlertWidget from '../../components/procurement/ReorderAlertWidget';
 import { predictNextValue, predictStockExhaustion } from '../../utils/aiUtils';
 
 
@@ -458,6 +459,9 @@ const OwnerDashboard = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Reorder Alerts Widget */}
+            <ReorderAlertWidget />
 
             {/* Bottom Section */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

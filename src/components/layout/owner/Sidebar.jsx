@@ -14,7 +14,9 @@ import {
     LogOut,
     Sparkles,
     Activity,
-    Zap
+    Zap,
+    ClipboardList,
+    Bell
 } from 'lucide-react';
 import { PERMISSIONS, hasPermission } from '../../../utils/permissionUtils';
 
@@ -39,6 +41,13 @@ const Sidebar = () => {
             items: [
                 { name: 'Customers', path: '/customers', icon: Users, permission: PERMISSIONS.MANAGE_TEAM }, // Simplified
                 { name: 'Suppliers', path: '/suppliers', icon: Truck, permission: PERMISSIONS.MANAGE_TEAM },
+            ]
+        },
+        {
+            title: 'Procurement',
+            items: [
+                { name: 'Purchase Orders', path: '/purchase-orders', icon: ClipboardList, permission: PERMISSIONS.MANAGE_INVENTORY },
+                { name: 'Reorder Alerts', path: '/reorder-alerts', icon: Bell, permission: PERMISSIONS.MANAGE_INVENTORY },
             ]
         },
         {

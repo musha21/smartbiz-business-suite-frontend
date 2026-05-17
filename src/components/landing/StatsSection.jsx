@@ -32,23 +32,47 @@ const defaultTestimonials = [
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/v1/api';
 
+const iconMap = {
+    'Users': Users,
+    'Zap': Zap,
+    'TrendingUp': TrendingUp,
+    'Shield': Shield
+};
+
 const StatsSection = () => {
     const [realTestimonials, setRealTestimonials] = React.useState([]);
+    const [apiStats, setApiStats] = React.useState([]);
     const [isLoading, setIsLoading] = React.useState(true);
 
     React.useEffect(() => {
+        // Fetch testimonials
         axios.get(`${BASE_URL}/public/testimonials`)
             .then(res => {
                 const data = res.data;
                 const list = (data?.success && data?.data) ? data.data : (Array.isArray(data) ? data : []);
                 setRealTestimonials(list);
             })
-            .catch(err => console.error("StatsSection: Failed to load real testimonials", err))
+            .catch(err => console.error("StatsSection: Failed to load testimonials", err));
+
+        // Fetch stats
+        axios.get(`${BASE_URL}/public/stats`)
+            .then(res => {
+                const data = res.data;
+                const list = (data?.success && data?.data) ? data.data : (Array.isArray(data) ? data : []);
+                // Filter only active stats
+                setApiStats(list.filter(s => s.active !== false));
+            })
+            .catch(err => console.error("StatsSection: Failed to load stats", err))
             .finally(() => setIsLoading(false));
     }, []);
 
     // Use real data if available, otherwise fallback to defaults
     const displayTestimonials = realTestimonials.length > 0 ? realTestimonials : defaultTestimonials;
+    
+    // Map API stats with icons, fallback to static if no API data
+    const displayStats = apiStats.length > 0 
+        ? apiStats.map(s => ({ ...s, icon: iconMap[s.icon] || Users }))
+        : stats;
 
     return (
         <section className="py-24 relative bg-black">
@@ -78,7 +102,7 @@ const StatsSection = () => {
             <div className="max-w-7xl mx-auto px-6 lg:px-8">
                 {/* Stats Grid */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 mb-24 reveal-stagger">
-                    {stats.map((stat, index) => (
+                    {displayStats.map((stat, index) => (
                         <div 
                             key={stat.label}
                             className="saas-font stat-card group relative rounded-2xl p-6 text-center border border-gray-800 bg-gray-900/30 overflow-hidden"

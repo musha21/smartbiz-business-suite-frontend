@@ -23,6 +23,12 @@ import AdminLogs from './pages/admin/AdminLogs';
 import AdminPlans from './pages/admin/AdminPlans';
 import AdminTestimonials from './pages/admin/AdminTestimonials';
 import AIAnalytics from './pages/admin/AIAnalytics';
+import AdminPartnerLogos from './pages/admin/AdminPartnerLogos';
+import AdminFAQs from './pages/admin/AdminFAQs';
+import AdminStats from './pages/admin/AdminStats';
+import AdminHero from './pages/admin/AdminHero';
+import AdminTrustBar from './pages/admin/AdminTrustBar';
+import AdminAiSettings from './pages/admin/AdminAiSettings';
 
 // Owner Pages
 import OwnerLayout from './components/layout/owner/MainLayout';
@@ -51,7 +57,10 @@ import BillingHistory from './pages/owner/BillingHistory';
 import PaymentSuccess from './pages/payment/PaymentSuccess';
 import PaymentCancel from './pages/payment/PaymentCancel';
 
-// ... (rest of imports)
+// Procurement Pages
+import PurchaseOrders from './pages/procurement/PurchaseOrders';
+import PurchaseOrderDetails from './pages/procurement/PurchaseOrderDetails';
+import ReorderAlerts from './pages/procurement/ReorderAlerts';
 
 const queryClient = new QueryClient();
 
@@ -68,6 +77,7 @@ const KeyboardShortcuts = ({ children }) => {
     'ctrl+i': () => navigate('/invoices'),
     'ctrl+p': () => navigate('/products'),
     'ctrl+e': () => navigate('/expenses'),
+    'ctrl+o': () => navigate('/purchase-orders'),
   });
   return children;
 };
@@ -96,9 +106,15 @@ const App = () => {
                     <Route path="/admin/dashboard" element={<AdminDashboard />} />
                     <Route path="/admin/plans" element={<AdminPlans />} />
                     <Route path="/admin/testimonials" element={<AdminTestimonials />} />
+                    <Route path="/admin/partner-logos" element={<AdminPartnerLogos />} />
+                    <Route path="/admin/faqs" element={<AdminFAQs />} />
+                    <Route path="/admin/stats" element={<AdminStats />} />
+                    <Route path="/admin/hero" element={<AdminHero />} />
+                    <Route path="/admin/integrations" element={<AdminTrustBar />} />
                     <Route path="/admin/businesses" element={<Businesses />} />
                     <Route path="/admin/usage-logs" element={<AdminLogs />} />
                     <Route path="/admin/ai-usage" element={<AIAnalytics />} />
+                    <Route path="/admin/ai-settings" element={<AdminAiSettings />} />
                   </Route>
                 </Route>
 
@@ -130,6 +146,11 @@ const App = () => {
                      <Route path="/invoices/new" element={<Navigate to="/pos" replace />} />
                      <Route path="/invoices/:id" element={<InvoiceDetailsPage />} />
                      <Route path="/invoices/archived" element={<ArchivedInvoices />} />
+
+                    {/* Procurement Routes */}
+                    <Route path="/purchase-orders" element={<PurchaseOrders />} />
+                    <Route path="/purchase-orders/:id" element={<PurchaseOrderDetails />} />
+                    <Route path="/reorder-alerts" element={<ReorderAlerts />} />
 
                     <Route path="/intelligence" element={<AnalyticsDashboard />} />
                     <Route path="/usage" element={<UsageLimits />} />
