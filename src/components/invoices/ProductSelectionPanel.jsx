@@ -3,9 +3,10 @@ import { Search, Plus, Package } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { productService } from '../../api';
 import { useCartStore } from '../../store/useCartStore';
-import { formatLKR } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 
 const ProductSelectionPanel = () => {
+    const { formatCurrency } = useCurrency();
     const [search, setSearch] = useState('');
     const addItem = useCartStore((state) => state.addItem);
 
@@ -62,7 +63,7 @@ const ProductSelectionPanel = () => {
                                 </h4>
                                 <div className="flex justify-between items-end mt-auto">
                                     <span className="text-sm font-black text-indigo-500 italic">
-                                        {formatLKR(product.price)}
+                                        {formatCurrency(product.price)}
                                     </span>
                                     <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
                                         {product.qtyAvailable || 0} In Stock

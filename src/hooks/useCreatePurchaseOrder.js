@@ -11,11 +11,7 @@ export const useCreatePurchaseOrder = () => {
     return useMutation({
         mutationFn: procurementService.createPurchaseOrder,
         onSuccess: () => {
-            // Invalidate purchase orders list
             queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
-            // Invalidate reorder alerts (in case PO was created from alert)
-            queryClient.invalidateQueries({ queryKey: ['reorder-alerts'] });
-            queryClient.invalidateQueries({ queryKey: ['alert-count'] });
             toast.success('Purchase order created successfully');
         },
         onError: (error) => {

@@ -15,6 +15,13 @@ import {
 import { invoiceService } from '../../api';
 import { useCartStore } from '../../store/useCartStore';
 import { useTheme } from '../../context/ThemeContext';
+import { useCurrentSession } from '../../hooks/useCashRegister';
+import { useAuth } from '../../context/AuthContext';
+import { getToken } from '../../api/tokenProvider';
+
+function parseJwt(token) {
+  try { return JSON.parse(atob(token.split('.')[1])); } catch { return {}; }
+}
 
 // Components
 import ProductSelectionPanel from '../../components/invoices/ProductSelectionPanel';
@@ -24,7 +31,13 @@ import CartItemCard from '../../components/invoices/CartItemCard';
 const InvoiceCreatePage = () => {
     const navigate = useNavigate();
     const { isDarkMode } = useTheme();
+    const { profile, user } = useAuth();
     const queryClient = useQueryClient();
+
+    const jwtPayload = parseJwt(getToken() || '');
+    const businessId = profile?.id || user?.businessId || jwtPayload?.businessId;
+    const { data: currentSessionData } = useCurrentSession(businessId);
+    const currentSession = currentSessionData?.data;
 
     // Store state
     const { items, customerId, clearCart, getCalculations } = useCartStore();
@@ -48,8 +61,14 @@ const InvoiceCreatePage = () => {
             return;
         }
 
+        if (!currentSession) {
+            toast.error("No active register session. Please open a register first.");
+            return;
+        }
+
         const payload = {
             customerId: customerId,
+            cashRegisterSessionId: currentSession?.id,
             items: items.map(item => ({
                 productId: item.productId,
                 quantity: item.quantity,

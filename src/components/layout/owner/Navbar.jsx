@@ -9,23 +9,27 @@ import {
     Activity,
     Sun,
     Moon,
-    Menu
+    Menu,
+    HelpCircle,
+    Zap
 } from 'lucide-react';
 import { useTheme } from '../../../context/ThemeContext';
 import { IconButton, Tooltip } from '@mui/material';
 import CommandPalette from '../../ui/CommandPalette';
 import NotificationCenter from '../../ui/NotificationCenter';
+import OnboardingModal, { OnboardingHelpButton } from '../../ui/OnboardingModal';
 
 const Navbar = ({ onMenuClick }) => {
 
     const { logout, profile } = useAuth();
     const { isDarkMode, toggleTheme } = useTheme();
     const [cmdOpen, setCmdOpen] = useState(false);
+    const [showHelpModal, setShowHelpModal] = useState(false);
 
     return (
         <>
             <CommandPalette isOpen={cmdOpen} onClose={() => setCmdOpen(false)} />
-            <header className={`h-24 border-b px-6 md:px-12 flex items-center justify-between gap-6 md:gap-12 sticky top-0 z-20 ${isDarkMode ? 'bg-[#0c0d10] border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
+            <header className={`print:hidden h-24 border-b px-6 md:px-12 flex items-center justify-between gap-6 md:gap-12 sticky top-0 z-20 ${isDarkMode ? 'bg-[#0c0d10] border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
             {/* Mobile Menu Toggle */}
             <button
                 onClick={onMenuClick}
@@ -71,6 +75,31 @@ const Navbar = ({ onMenuClick }) => {
             {/* Right Section: Actions */}
             <div className="flex items-center gap-6">
                 <div className={`hidden md:flex items-center gap-3 pr-6 border-r ${isDarkMode ? 'border-white/5' : 'border-slate-200'}`}>
+                    <Tooltip title="POS Terminal">
+                        <Link to="/pos">
+                            <IconButton
+                                className={`w-12 h-12 rounded-xl ${isDarkMode ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'}`}
+                                sx={{
+                                    border: isDarkMode ? '1px solid rgba(16,185,129,0.2)' : '1px solid rgba(16,185,129,0.2)',
+                                    borderRadius: '16px',
+                                }}
+                            >
+                                <Zap size={20} />
+                            </IconButton>
+                        </Link>
+                    </Tooltip>
+                    <Tooltip title="Help & Getting Started">
+                        <IconButton
+                            onClick={() => setShowHelpModal(true)}
+                            className={`w-12 h-12 rounded-xl ${isDarkMode ? 'bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20' : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'}`}
+                            sx={{
+                                border: isDarkMode ? '1px solid rgba(99,102,241,0.2)' : '1px solid rgba(99,102,241,0.2)',
+                                borderRadius: '16px',
+                            }}
+                        >
+                            <HelpCircle size={20} />
+                        </IconButton>
+                    </Tooltip>
                     <Tooltip title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}>
                         <IconButton
                             onClick={toggleTheme}
@@ -108,6 +137,12 @@ const Navbar = ({ onMenuClick }) => {
                     </button>
                 </div>
             </div>
+            
+            {/* Help Onboarding Modal */}
+            <OnboardingModal 
+                forceShow={showHelpModal} 
+                onCloseCallback={() => setShowHelpModal(false)} 
+            />
         </header>
         </>
     );

@@ -4,9 +4,9 @@ const PrintStyles = () => (
     <style>{`
         @media print {
             /* Hide everything not meant for print */
-            nav, aside, header, .no-print, button, .MuiButtonBase-root,
+            nav, aside, header, .no-print,
             [role="dialog"], [data-testid="toast-container"],
-            .fixed, .sticky, .z-\[50\], .z-\[60\], .z-\[70\], .z-\[90\], .z-\[100\] {
+            .z-\[50\], .z-\[60\], .z-\[70\], .z-\[90\], .z-\[100\] {
                 display: none !important;
             }
 

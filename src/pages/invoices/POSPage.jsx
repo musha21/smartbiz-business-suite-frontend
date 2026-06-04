@@ -17,29 +17,55 @@ import {
     Printer,
     CheckCircle2,
     ArrowLeft,
-    UserPlus
+    UserPlus,
+    Users,
+    Maximize2,
+    Minimize2,
+    Monitor,
+    HelpCircle
 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { CircularProgress } from '@mui/material';
 
-import { productService, categoryService, customerService, invoiceService, batchService } from '../../api';
+import { productService, categoryService, customerService, invoiceService, batchService, walkInService } from '../../api';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { formatLKR } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Modal from '../../components/ui/Modal';
+import { useCurrentSession } from '../../hooks/useCashRegister';
+import { useFullscreen } from '../../hooks/useFullscreen';
+import { getToken } from '../../api/tokenProvider';
+
+function parseJwt(token) {
+  try { return JSON.parse(atob(token.split('.')[1])); } catch { return {}; }
+}
 
 const POSPage = () => {
+    const { formatCurrency, currencySymbol } = useCurrency();
     const { isDarkMode } = useTheme();
-    const { profile } = useAuth();
+    const { profile, user } = useAuth();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const searchInputRef = useRef(null);
     const cartListRef = useRef(null);
     const qtyInputRef = useRef(null);
+    const discountPctInputRef = useRef(null);
+    const discountAmtInputRef = useRef(null);
+    const newCustomerNameInputRef = useRef(null);
+    const cashInputRef = useRef(null);
+    const manualDiscountInputRef = useRef(null);
+
+    const jwtPayload = parseJwt(getToken() || '');
+    const businessId = profile?.id || user?.businessId || jwtPayload?.businessId;
+    const { data: currentSessionData } = useCurrentSession(businessId);
+    const currentSession = currentSessionData?.data;
+
+    // Fullscreen hook
+    const { isFullscreen, toggleFullscreen, exitFullscreen } = useFullscreen();
 
     // State
     const [cart, setCart] = useState([]);
@@ -50,12 +76,17 @@ const POSPage = () => {
     const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
     const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
     const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
+    const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
+    const [checkoutFocusSection, setCheckoutFocusSection] = useState('PAYMENT_METHOD'); // 'PAYMENT_METHOD', 'QUICK_CASH', 'CASH_INPUT'
+    const [highlightedQuickCashIndex, setHighlightedQuickCashIndex] = useState(-1);
     const [paymentMethod, setPaymentMethod] = useState('CASH');
     const [cashAmount, setCashAmount] = useState('');
     const [lastTransaction, setLastTransaction] = useState(null);
     const [invoicePaidStatus, setInvoicePaidStatus] = useState('UNPAID');
     const [isQuickAddMode, setIsQuickAddMode] = useState(false);
     const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', email: '' });
+    const [applyStoreCredit, setApplyStoreCredit] = useState(false);
+    const [keepExcessAsCredit, setKeepExcessAsCredit] = useState(false);
     
     // Search dropdown state
     const [showSearchDropdown, setShowSearchDropdown] = useState(false);
@@ -210,6 +241,15 @@ const POSPage = () => {
 
     const { itemsSubtotal, itemsDiscount, finalSubtotal, grandTotal } = cartCalculations;
 
+    const appliedCredit = useMemo(() => {
+        if (!applyStoreCredit || !selectedCustomer) return 0;
+        return Math.min(grandTotal, selectedCustomer.creditBalance || 0);
+    }, [applyStoreCredit, selectedCustomer, grandTotal]);
+
+    const remainingDue = useMemo(() => {
+        return Math.max(0, grandTotal - appliedCredit);
+    }, [grandTotal, appliedCredit]);
+
     const createCustomerMutation = useMutation({
         mutationFn: (data) => customerService.createCustomer(data),
         onSuccess: (data) => {
@@ -219,6 +259,16 @@ const POSPage = () => {
             handleCustomerSelect(data);
             setIsQuickAddMode(false);
             setNewCustomer({ name: '', phone: '', email: '' });
+        }
+    });
+
+    const createWalkInMutation = useMutation({
+        mutationFn: (name) => walkInService.createWalkInCustomer(name),
+        onSuccess: (data) => {
+            toast.success(`Walk-in ${data.displayId || data.name} created`);
+            queryClient.invalidateQueries({ queryKey: ['walkInCustomers'] });
+            // Use handleCustomerSelect to properly handle pending checkout flow
+            handleCustomerSelect(data);
         }
     });
 
@@ -270,19 +320,62 @@ const POSPage = () => {
     // Mutations
     const createInvoiceMutation = useMutation({
         mutationFn: (data) => invoiceService.createInvoice(data),
-        onSuccess: (data) => {
-            setLastTransaction({
-                ...data,
-                paidAmount: paymentMethod === 'CASH' ? Number(cashAmount) : grandTotal,
-                change: paymentMethod === 'CASH' ? (Number(cashAmount) - grandTotal) : 0
-            });
-            setInvoicePaidStatus(data.status || 'UNPAID');
-            setCart([]);
-            setInvoiceDiscount(0);
-            setIsCheckoutModalOpen(false);
-            setIsSuccessModalOpen(true);
-            setCashAmount('');
-            queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+        onSuccess: async (createdInvoice) => {
+            const invoiceId = createdInvoice.id || createdInvoice.invoiceId;
+            const actualAmountPaid = remainingDue > 0 
+                ? (paymentMethod === 'CASH' ? (keepExcessAsCredit ? Number(cashAmount) : remainingDue) : remainingDue) 
+                : 0;
+
+            const payPayload = {
+                amountPaid: actualAmountPaid,
+                creditApplied: appliedCredit,
+                paymentMethod: remainingDue > 0 ? paymentMethod : 'CUSTOMER_CREDIT',
+                cashRegisterSessionId: currentSession?.id
+            };
+
+            try {
+                const paidInvoice = await invoiceService.payInvoice(invoiceId, payPayload);
+                
+                queryClient.invalidateQueries({ queryKey: ['customers'] });
+                queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+                queryClient.invalidateQueries({ queryKey: ['products'] });
+
+                setLastTransaction({
+                    ...paidInvoice,
+                    paidAmount: actualAmountPaid,
+                    change: paymentMethod === 'CASH' ? Math.max(0, Number(cashAmount) - remainingDue) : 0,
+                    keepExcessAsCredit: keepExcessAsCredit
+                });
+                
+                if (paidInvoice.customer) {
+                    setSelectedCustomer(paidInvoice.customer);
+                    localStorage.setItem('pos_selected_customer', JSON.stringify(paidInvoice.customer));
+                }
+
+                setInvoicePaidStatus(paidInvoice.status || 'PAID');
+                setCart([]);
+                setInvoiceDiscount(0);
+                setIsCheckoutModalOpen(false);
+                setIsSuccessModalOpen(true);
+                setCashAmount('');
+            } catch (err) {
+                console.error("Payment failed", err);
+                toast.error(err?.response?.data?.message || "Failed to process payment. Invoice created as UNPAID.");
+                
+                setLastTransaction({
+                    ...createdInvoice,
+                    paidAmount: actualAmountPaid,
+                    change: paymentMethod === 'CASH' ? Math.max(0, Number(cashAmount) - remainingDue) : 0,
+                    keepExcessAsCredit: keepExcessAsCredit
+                });
+                setInvoicePaidStatus('UNPAID');
+                setCart([]);
+                setInvoiceDiscount(0);
+                setIsCheckoutModalOpen(false);
+                setIsSuccessModalOpen(true);
+                setCashAmount('');
+                queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            }
         },
         onError: (err) => {
             toast.error(err?.response?.data?.message || "Failed to process transaction");
@@ -290,21 +383,47 @@ const POSPage = () => {
     });
 
     const updateInvoiceStatusMutation = useMutation({
-        mutationFn: ({ id, status }) => invoiceService.updateInvoiceStatus(id, status),
-        onSuccess: () => {
-            toast.success("Invoice marked as Paid");
+        mutationFn: ({ id, amountPaid, creditApplied, paymentMethod }) => 
+            invoiceService.payInvoice(id, { 
+                amountPaid: amountPaid !== undefined ? amountPaid : remainingDue, 
+                creditApplied: creditApplied !== undefined ? creditApplied : appliedCredit,
+                paymentMethod: paymentMethod || (remainingDue > 0 ? 'CASH' : 'CUSTOMER_CREDIT'),
+                cashRegisterSessionId: currentSession?.id 
+            }),
+        onSuccess: (data) => {
+            toast.success("Invoice paid successfully");
             setInvoicePaidStatus('PAID');
             queryClient.invalidateQueries({ queryKey: ['invoices'] });
+            queryClient.invalidateQueries({ queryKey: ['customers'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+            
+            if (data.customer) {
+                setSelectedCustomer(data.customer);
+                localStorage.setItem('pos_selected_customer', JSON.stringify(data.customer));
+            }
+            
+            setIsSuccessModalOpen(false);
+            setSelectedCustomer(null);
+            localStorage.removeItem('pos_selected_customer');
+            setCart([]);
+            setInvoiceDiscount(0);
+            setCashAmount('');
+            setLastTransaction(null);
+            navigate('/pos');
         },
-        onError: () => {
-            toast.error("Failed to update invoice status");
+        onError: (err) => {
+            toast.error(err?.response?.data?.message || "Failed to update invoice status");
         }
     });
 
     const handleCheckout = useCallback(() => {
         if (cart.length === 0) return;
         
+        if (!currentSession) {
+            toast.error("No active register session. Please open a register first.");
+            return;
+        }
+
         // Require customer selection - no walk-in sales allowed
         if (!selectedCustomer) {
             setPendingCheckout(true);
@@ -313,9 +432,13 @@ const POSPage = () => {
             return;
         }
         
+        setApplyStoreCredit(false);
+        setKeepExcessAsCredit(false);
         setCashAmount(grandTotal.toString());
+        setCheckoutFocusSection('PAYMENT_METHOD');
+        setHighlightedQuickCashIndex(-1);
         setIsCheckoutModalOpen(true);
-    }, [cart.length, selectedCustomer, grandTotal, setPendingCheckout, setIsCustomerModalOpen, setCashAmount, setIsCheckoutModalOpen]);
+    }, [cart.length, selectedCustomer, grandTotal, setPendingCheckout, setIsCustomerModalOpen, setCashAmount, setIsCheckoutModalOpen, currentSession, setKeepExcessAsCredit]);
 
     const confirmPayment = async () => {
         if (!selectedCustomer) {
@@ -325,8 +448,13 @@ const POSPage = () => {
             return;
         }
 
-        if (paymentMethod === 'CASH' && Number(cashAmount) < grandTotal) {
+        if (paymentMethod === 'CASH' && Number(cashAmount) < remainingDue) {
             toast.error("Insufficient cash amount");
+            return;
+        }
+
+        if (paymentMethod === 'CUSTOMER_CREDIT' && (!selectedCustomer || (selectedCustomer.creditBalance || 0) < grandTotal)) {
+            toast.error("Insufficient customer credit balance");
             return;
         }
 
@@ -351,6 +479,7 @@ const POSPage = () => {
 
             const payload = {
                 customerId: selectedCustomer.id,
+                cashRegisterSessionId: currentSession?.id,
                 items: itemsWithBatches
             };
             
@@ -361,7 +490,7 @@ const POSPage = () => {
     };
 
     const quickCash = (amt) => {
-        setCashAmount(prev => (Number(prev) + amt).toString());
+        setCashAmount(amt.toString());
     };
     
     // Confirm product detail popup and add to cart
@@ -410,8 +539,12 @@ const POSPage = () => {
             setPendingCheckout(false);
             setTimeout(() => {
                 setCashAmount(grandTotal.toString());
+                setCheckoutFocusSection('PAYMENT_METHOD');
+                setHighlightedQuickCashIndex(-1);
                 setIsCheckoutModalOpen(true);
             }, 100);
+        } else {
+            setTimeout(() => manualDiscountInputRef.current?.focus(), 150);
         }
     }, [setSelectedCustomer, setIsCustomerModalOpen, pendingCheckout, setPendingCheckout, grandTotal, setCashAmount, setIsCheckoutModalOpen]);
 
@@ -461,43 +594,6 @@ const POSPage = () => {
                     setIsCheckoutModalOpen(false);
                 }
                 return;
-            }
-            
-            // Search dropdown navigation (only when search is active)
-            if (showSearchDropdown && searchQuery) {
-                const maxIndex = Math.min(filteredProducts.length - 1, 4);
-                
-                if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    setHighlightedIndex(prev => (prev < maxIndex ? prev + 1 : 0));
-                    return;
-                }
-                
-                if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    setHighlightedIndex(prev => (prev > 0 ? prev - 1 : maxIndex));
-                    return;
-                }
-                
-                if (e.key === 'Enter' && highlightedIndex >= 0) {
-                    e.preventDefault();
-                    const product = filteredProducts[highlightedIndex];
-                    if (product) {
-                        // Open product detail popup instead of direct add
-                        setProductDetailModal({
-                            isOpen: true,
-                            product,
-                            quantity: 1,
-                            discountPercentage: 0,
-                            discountAmount: 0
-                        });
-                        setShowSearchDropdown(false);
-                        setHighlightedIndex(-1);
-                        // Focus qty input after modal opens
-                        setTimeout(() => qtyInputRef.current?.focus(), 100);
-                    }
-                    return;
-                }
             }
             
             // TAB from search to cart (when not in dropdown)
@@ -551,6 +647,136 @@ const POSPage = () => {
         };
     }, [total, showSearchDropdown, searchQuery, filteredProducts, highlightedIndex, isCheckoutModalOpen, handleCheckout, isCustomerModalOpen, showCustomerDropdown, customerSearchQuery, filteredCustomers, highlightedCustomerIndex]);
 
+    // ── Checkout Modal keyboard navigation ──────────────────────────────────
+    const QUICK_CASH_AMOUNTS = [500, 1000, 2000, 5000];
+    const confirmPaymentRef = useRef(confirmPayment);
+    useEffect(() => { confirmPaymentRef.current = confirmPayment; });
+
+    useEffect(() => {
+        if (!isCheckoutModalOpen) return;
+
+        const handleCheckoutKey = (e) => {
+            // ── PAYMENT_METHOD section ─────────────────────────────────────
+            if (checkoutFocusSection === 'PAYMENT_METHOD') {
+                const methods = ['CASH', 'CARD', 'CUSTOMER_CREDIT'];
+                const currentIdx = methods.indexOf(paymentMethod);
+
+                if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    setPaymentMethod(methods[(currentIdx + 1) % methods.length]);
+                    return;
+                }
+                if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    setPaymentMethod(methods[(currentIdx - 1 + methods.length) % methods.length]);
+                    return;
+                }
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (paymentMethod === 'CASH') {
+                        setCheckoutFocusSection('QUICK_CASH');
+                        setHighlightedQuickCashIndex(0);
+                    } else {
+                        // CARD / CUSTOMER_CREDIT — confirm immediately
+                        confirmPaymentRef.current();
+                    }
+                    return;
+                }
+            }
+
+            // ── QUICK_CASH section ─────────────────────────────────────────
+            if (checkoutFocusSection === 'QUICK_CASH') {
+                if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    setHighlightedQuickCashIndex(prev => Math.min(prev + 1, QUICK_CASH_AMOUNTS.length - 1));
+                    return;
+                }
+                if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    setHighlightedQuickCashIndex(prev => Math.max(prev - 1, 0));
+                    return;
+                }
+                if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setCheckoutFocusSection('PAYMENT_METHOD');
+                    setHighlightedQuickCashIndex(-1);
+                    return;
+                }
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setCheckoutFocusSection('CASH_INPUT');
+                    setHighlightedQuickCashIndex(-1);
+                    setTimeout(() => cashInputRef.current?.focus(), 30);
+                    return;
+                }
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (highlightedQuickCashIndex >= 0) {
+                        setCashAmount(QUICK_CASH_AMOUNTS[highlightedQuickCashIndex].toString());
+                    }
+                    setCheckoutFocusSection('CASH_INPUT');
+                    setHighlightedQuickCashIndex(-1);
+                    setTimeout(() => cashInputRef.current?.focus(), 30);
+                    return;
+                }
+            }
+
+            // ── CASH_INPUT section ─────────────────────────────────────────
+            if (checkoutFocusSection === 'CASH_INPUT') {
+                if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    cashInputRef.current?.blur();
+                    setCheckoutFocusSection('QUICK_CASH');
+                    setHighlightedQuickCashIndex(0);
+                    return;
+                }
+                // Enter: confirm payment (handled by onKeyDown on the input)
+            }
+        };
+
+        window.addEventListener('keydown', handleCheckoutKey);
+        return () => window.removeEventListener('keydown', handleCheckoutKey);
+    }, [isCheckoutModalOpen, checkoutFocusSection, paymentMethod, highlightedQuickCashIndex]);
+
+    // ── Success Modal keyboard: Enter → Mark as Paid or New Transaction ─────
+    useEffect(() => {
+        if (!isSuccessModalOpen) return;
+
+        const handleSuccessKey = (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+
+            if (invoicePaidStatus !== 'PAID') {
+                // Trigger "Mark as Paid"
+                updateInvoiceStatusMutation.mutate({
+                    id: lastTransaction?.id || lastTransaction?.invoiceId,
+                    amountPaid: remainingDue > 0
+                        ? (paymentMethod === 'CASH'
+                            ? (keepExcessAsCredit ? Number(cashAmount) : remainingDue)
+                            : remainingDue)
+                        : 0,
+                    creditApplied: appliedCredit,
+                    paymentMethod: remainingDue > 0 ? paymentMethod : 'CUSTOMER_CREDIT'
+                });
+            } else {
+                // Trigger "New Transaction"
+                setIsSuccessModalOpen(false);
+                localStorage.removeItem('pos_selected_customer');
+                setCart([]);
+                setInvoiceDiscount(0);
+                setCashAmount('');
+                setLastTransaction(null);
+                walkInService.getDefaultWalkIn()
+                    .then(c => setSelectedCustomer(c))
+                    .catch(() => setSelectedCustomer(null));
+            }
+        };
+
+        window.addEventListener('keydown', handleSuccessKey);
+        return () => window.removeEventListener('keydown', handleSuccessKey);
+    }, [isSuccessModalOpen, invoicePaidStatus, lastTransaction, remainingDue, paymentMethod, keepExcessAsCredit, cashAmount, appliedCredit]);
+
+
     // Auto-focus search bar on page load
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -560,7 +786,8 @@ const POSPage = () => {
         return () => clearTimeout(timer);
     }, []);
 
-    // Load saved customer from localStorage on mount
+    // Load saved customer from localStorage on mount;
+    // if none saved, auto-select the permanent default walk-in customer
     useEffect(() => {
         const savedCustomer = localStorage.getItem('pos_selected_customer');
         if (savedCustomer) {
@@ -568,10 +795,18 @@ const POSPage = () => {
                 const customer = JSON.parse(savedCustomer);
                 setSelectedCustomer(customer);
                 console.log('[POS] Restored customer from localStorage:', customer.name);
+                return;
             } catch (e) {
                 localStorage.removeItem('pos_selected_customer');
             }
         }
+        // No saved customer — auto-select the default walk-in
+        walkInService.getDefaultWalkIn()
+            .then(customer => {
+                setSelectedCustomer(customer);
+                console.log('[POS] Auto-selected default walk-in customer');
+            })
+            .catch(err => console.warn('[POS] Could not load default walk-in:', err));
     }, []);
 
     // Save customer to localStorage when selected
@@ -581,6 +816,25 @@ const POSPage = () => {
             console.log('[POS] Saved customer to localStorage:', selectedCustomer.name);
         }
     }, [selectedCustomer]);
+
+    // Walk-In customers cannot keep credit — force Return Change mode whenever a walk-in is active
+    useEffect(() => {
+        if (selectedCustomer?.customerType === 'WALK_IN') {
+            setKeepExcessAsCredit(false);
+        }
+    }, [selectedCustomer]);
+
+    // Sync cashAmount when remainingDue changes during checkout
+    useEffect(() => {
+        if (isCheckoutModalOpen) {
+            setCashAmount(remainingDue.toString());
+            if (remainingDue === 0) {
+                setPaymentMethod('CUSTOMER_CREDIT');
+            } else if (paymentMethod === 'CUSTOMER_CREDIT') {
+                setPaymentMethod('CASH');
+            }
+        }
+    }, [isCheckoutModalOpen, remainingDue]);
 
     if (isLoadingProducts) {
         return (
@@ -592,12 +846,279 @@ const POSPage = () => {
 
     return (
         <div className={`flex h-screen overflow-hidden font-sans ${isDarkMode ? 'bg-[#0c0d10] text-white' : 'bg-slate-50 text-slate-900'}`}>
-            
-            {/* 1. Left: Product Gallery */}
-            <div className="flex-1 flex flex-col overflow-hidden border-r border-white/5">
-                
-                <header className={`p-6 border-b ${isDarkMode ? 'bg-[#0c0d10] border-white/5' : 'bg-white border-slate-200'}`}>
-                    <div className="flex items-center gap-6 mb-6">
+
+            {/* 1. LEFT: Active Cart */}
+            <aside className={`w-[580px] border-r flex flex-col h-screen sticky top-0 overflow-hidden ${isDarkMode ? 'bg-[#0c0d10] border-white/5' : 'bg-white border-slate-200 shadow-2xl'}`}>
+                {/* Fixed Header */}
+                <header className={`p-4 border-b shrink-0 ${isDarkMode ? 'border-white/5' : 'border-slate-100'}`}>
+                    <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/20">
+                                <ShoppingCart size={18} />
+                            </div>
+                            <h2 className={`text-lg font-black italic uppercase tracking-tighter ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Active Sale</h2>
+                            {cart.length > 0 && (
+                                <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-indigo-600/30">
+                                    {cart.length}
+                                </span>
+                            )}
+                        </div>
+                        <button
+                            onClick={() => setCart([])}
+                            className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${isDarkMode ? 'text-slate-600 hover:text-rose-500 hover:bg-rose-500/5' : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'}`}
+                        >
+                            Clear
+                        </button>
+                    </div>
+
+                    <button
+                        onClick={() => setIsCustomerModalOpen(true)}
+                        className={`w-full p-3 rounded-2xl border flex items-center justify-between group transition-all ${isDarkMode ? 'bg-white/[0.02] border-white/5 hover:bg-white/[0.05]' : 'bg-slate-50 border-slate-100 hover:bg-white hover:border-indigo-100'}`}
+                    >
+                        <div className="flex items-center gap-3">
+                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${isDarkMode ? 'bg-white/5 text-slate-500 group-hover:text-indigo-400' : 'bg-white text-slate-400 group-hover:text-indigo-600'}`}>
+                                <User size={16} />
+                            </div>
+                            <div className="text-left flex-1">
+                                <p className={`text-[9px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Customer</p>
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className={`font-black uppercase italic text-sm ${selectedCustomer ? (isDarkMode ? 'text-white' : 'text-slate-900') : 'text-rose-500'}`}>
+                                        {selectedCustomer?.name || 'Select Customer Required'}
+                                    </p>
+                                    {selectedCustomer && selectedCustomer.creditBalance !== undefined && (
+                                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-lg ${isDarkMode ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-amber-50 text-amber-600 border border-amber-100'}`}>
+                                            Credit: {formatCurrency(selectedCustomer.creditBalance)}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                        <ChevronRight size={14} className={`transition-transform group-hover:translate-x-1 ${isDarkMode ? 'text-slate-700' : 'text-slate-300'}`} />
+                    </button>
+                </header>
+
+                {/* Sticky mini-total bar — visible when cart has items */}
+                {cart.length > 0 && (
+                    <div className={`px-4 py-2 flex items-center justify-between border-b shrink-0 ${isDarkMode ? 'bg-[#0c0d10] border-white/5' : 'bg-slate-50 border-slate-100'}`}>
+                        <span className={`text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>{cart.length} item{cart.length !== 1 ? 's' : ''}</span>
+                        <span className={`text-sm font-black italic tracking-tighter ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>{formatCurrency(grandTotal)}</span>
+                    </div>
+                )}
+
+                {/* Scrollable Items Section - compact to fit 20+ items */}
+                <div className="flex-1 overflow-y-auto px-3 py-1 custom-scrollbar">
+                    {cart.length === 0 ? (
+                        <div className="h-full flex flex-col items-center justify-center text-center space-y-4 opacity-10 grayscale">
+                            <ShoppingCart size={80} strokeWidth={1} />
+                            <p className="text-sm font-black uppercase tracking-[0.4em]">Empty Cart</p>
+                        </div>
+                    ) : (
+                        <div ref={cartListRef} className="divide-y divide-white/5">
+                            {cart.map(item => {
+                                const lineSubtotal = item.price * item.quantity;
+                                const lineDiscount = (lineSubtotal * (item.discountPercentage / 100)) + (Number(item.discountAmount) || 0);
+                                const lineTotal = Math.max(0, lineSubtotal - lineDiscount)
+
+                                return (
+                                    <div
+                                        key={item.id}
+                                        data-cart-item
+                                        tabIndex={0}
+                                        className="group py-1 flex items-center gap-2 transition-all hover:bg-white/[0.01] px-1 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500/30"
+                                    >
+                                        {/* Name & Price */}
+                                        <div className="flex-1 min-w-0 pr-1">
+                                            <h4 className={`font-bold text-[11px] tracking-tight leading-tight truncate ${isDarkMode ? 'text-white/90' : 'text-slate-900'}`}>{item.name}</h4>
+                                            <p className={`text-[9px] font-black italic tracking-tighter ${isDarkMode ? 'text-indigo-400/80' : 'text-indigo-600'}`}>{formatCurrency(item.price)}</p>
+                                        </div>
+
+                                        {/* Inline Discounts */}
+                                        <div className="flex items-center gap-0.5 shrink-0">
+                                            <div className="relative">
+                                                <input
+                                                    type="number"
+                                                    placeholder="%"
+                                                    value={item.discountPercentage || ''}
+                                                    onChange={(e) => updateDiscount(item.id, 'PERCENTAGE', e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            // Move to Discount Amount in same row
+                                                            e.target.closest('[data-cart-item]')
+                                                                ?.querySelectorAll('input[type="number"]')?.[1]
+                                                                ?.focus();
+                                                        }
+                                                    }}
+                                                    className={`w-8 h-6 rounded-md text-[9px] text-center font-black outline-none border transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-emerald-400 placeholder-slate-700 focus:border-emerald-500/30' : 'bg-slate-50 border-slate-100 text-emerald-600 placeholder-slate-300 focus:border-emerald-200'}`}
+                                                />
+                                            </div>
+                                            <div className="relative">
+                                                <input
+                                                    type="number"
+                                                    placeholder={currencySymbol}
+                                                    value={item.discountAmount || ''}
+                                                    onChange={(e) => updateDiscount(item.id, 'AMOUNT', e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            // Move to Qty in same row
+                                                            e.target.closest('[data-cart-item]')
+                                                                ?.querySelectorAll('input[type="number"]')?.[2]
+                                                                ?.focus();
+                                                        }
+                                                    }}
+                                                    className={`w-10 h-6 rounded-md text-[9px] text-center font-black outline-none border transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-emerald-400 placeholder-slate-700 focus:border-emerald-500/30' : 'bg-slate-50 border-slate-100 text-emerald-600 placeholder-slate-300 focus:border-emerald-200'}`}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        {/* Quantity Controls */}
+                                        <div className={`flex items-center shrink-0 rounded-md border h-6 overflow-hidden ${isDarkMode ? 'bg-black/20 border-white/5' : 'bg-white border-slate-200'}`}>
+                                            <button onClick={() => updateQuantity(item.id, -1)} className={`w-5 h-full flex items-center justify-center transition-all ${isDarkMode ? 'hover:bg-white/5 text-slate-500' : 'hover:bg-slate-50 text-slate-400'}`}><Minus size={10} /></button>
+                                            <input
+                                                type="number"
+                                                value={item.quantity}
+                                                onChange={(e) => setQuantity(item.id, e.target.value)}
+                                                onBlur={(e) => { if (!e.target.value || parseInt(e.target.value) < 1) setQuantity(item.id, 1); }}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        e.stopPropagation();
+                                                        // Move to the next cart row's Disc% input, or Invoice Discount
+                                                        const allRows = cartListRef.current?.querySelectorAll('[data-cart-item]');
+                                                        const rowsArray = allRows ? Array.from(allRows) : [];
+                                                        const currentRow = e.target.closest('[data-cart-item]');
+                                                        const currentRowIndex = rowsArray.indexOf(currentRow);
+                                                        if (currentRowIndex < rowsArray.length - 1) {
+                                                            // Focus first input (Disc%) of next row
+                                                            rowsArray[currentRowIndex + 1]
+                                                                ?.querySelectorAll('input[type="number"]')?.[0]
+                                                                ?.focus();
+                                                        } else {
+                                                            // Last row — move to Invoice Discount
+                                                            document.querySelector('input[placeholder="0"]')?.focus();
+                                                        }
+                                                    }
+                                                }}
+                                                className={`w-7 h-full text-center font-black italic text-[11px] bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${isDarkMode ? 'text-white' : 'text-slate-900'}`}
+                                            />
+                                            <button onClick={() => updateQuantity(item.id, 1)} className={`w-5 h-full flex items-center justify-center transition-all ${isDarkMode ? 'hover:bg-white/5 text-slate-500' : 'hover:bg-slate-50 text-slate-400'}`}><Plus size={10} /></button>
+                                        </div>
+
+                                        {/* Line Total */}
+                                        <div className="w-16 text-right shrink-0">
+                                            <p className={`text-[11px] font-black italic tracking-tighter ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                                {formatCurrency(lineTotal)}
+                                            </p>
+                                        </div>
+
+                                        {/* Delete Button */}
+                                        <button
+                                            onClick={() => removeFromCart(item.id)}
+                                            className="w-6 h-6 rounded-md flex items-center justify-center text-slate-600 hover:text-rose-500 hover:bg-rose-500/10 transition-all opacity-40 group-hover:opacity-100"
+                                        >
+                                            <Trash2 size={12} />
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+
+                {/* Sticky Bottom Summary */}
+                <div className={`p-4 border-t shrink-0 sticky bottom-0 z-20 ${isDarkMode ? 'bg-[#0f1016] border-white/5 shadow-[0_-15px_30px_rgba(0,0,0,0.5)]' : 'bg-white border-slate-100 shadow-[0_-8px_20px_rgba(0,0,0,0.03)]'}`}>
+                    {/* 1. Summary Rows */}
+                    <div className="space-y-1.5 mb-3">
+                        <div className="flex justify-between items-center px-1">
+                            <span className={`text-[11px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                                Total Items ({cart.length})
+                            </span>
+                            <span className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                {formatCurrency(itemsSubtotal)}
+                            </span>
+                        </div>
+
+                        {itemsDiscount > 0 && (
+                            <div className="flex justify-between items-center px-1">
+                                <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-500/80">Item Savings</span>
+                                <span className="text-sm font-bold text-emerald-500">-{formatCurrency(itemsDiscount)}</span>
+                            </div>
+                        )}
+
+                        <div className="flex justify-between items-center px-1 group">
+                            <span className={`text-[11px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                                Manual Discount
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                                <span className={`text-[10px] font-bold ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>{currencySymbol}</span>
+                                <input
+                                    ref={manualDiscountInputRef}
+                                    type="number"
+                                    value={invoiceDiscount || ''}
+                                    onChange={(e) => setInvoiceDiscount(Number(e.target.value) || 0)}
+                                    placeholder="0"
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            // Enter on Invoice Discount → trigger checkout
+                                            if (cart.length > 0) handleCheckout();
+                                        }
+                                    }}
+                                    className={`w-20 text-right bg-transparent border-b border-dashed outline-none font-bold text-sm transition-colors ${isDarkMode ? 'border-white/10 text-white focus:border-indigo-500' : 'border-slate-200 text-slate-900 focus:border-indigo-400'}`}
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 2. Divider */}
+                    <div className={`h-px mb-3 ${isDarkMode ? 'bg-white/5' : 'bg-slate-100'}`} />
+
+                    {/* 3. Total + Pay Action */}
+                    <div className="flex items-center justify-between gap-4 px-1">
+                        <div className="flex flex-col">
+                            <div className="flex items-center gap-1.5 mb-1">
+                                <p className={`text-[10px] font-bold uppercase tracking-widest ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Payable</p>
+                                <span className={`text-[8px] font-black px-1 py-0.5 rounded-md ${isDarkMode ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' : 'bg-indigo-50 text-indigo-600 border border-indigo-100'}`}>
+                                    {currencySymbol}
+                                </span>
+                            </div>
+                            <h3 className={`text-2xl font-extrabold tracking-tight leading-none ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
+                                {formatCurrency(grandTotal)}
+                            </h3>
+                        </div>
+
+                        <button
+                            onClick={handleCheckout}
+                            disabled={cart.length === 0 || createInvoiceMutation.isPending}
+                            className={`flex-1 h-12 rounded-[14px] font-bold uppercase tracking-wider text-sm transition-all flex items-center justify-center gap-2.5 active:scale-[0.98] ${
+                                cart.length === 0
+                                ? (isDarkMode ? 'bg-white/5 text-slate-700 cursor-not-allowed opacity-50' : 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-50')
+                                : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-600/20'
+                            }`}
+                        >
+                            {createInvoiceMutation.isPending ? (
+                                <CircularProgress size={18} color="inherit" />
+                            ) : (
+                                <>
+                                    <CreditCard size={18} />
+                                    <span>Pay Now</span>
+                                    <span className="text-[9px] opacity-40 font-bold ml-1 border border-white/30 px-1.5 py-0.5 rounded-md">F12</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </div>
+            </aside>
+
+            {/* 2. RIGHT: Product Gallery */}
+            <div className="flex-1 flex flex-col overflow-hidden">
+
+                <header className={`p-3 border-b ${isDarkMode ? 'bg-[#0c0d10] border-white/5' : 'bg-white border-slate-200'}`}>
+                    <div className="flex items-center gap-4 mb-3">
                         <div className="relative flex-1 group" ref={searchDropdownRef}>
                             <Search className={`absolute left-5 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-slate-600 group-focus-within:text-indigo-400' : 'text-slate-400 group-focus-within:text-indigo-600'}`} size={20} />
                             <input
@@ -612,7 +1133,52 @@ const POSPage = () => {
                                 }}
                                 onFocus={() => searchQuery && setShowSearchDropdown(true)}
                                 onBlur={() => setTimeout(() => setShowSearchDropdown(false), 200)}
-                                className={`w-full pl-14 pr-6 py-4 border rounded-2xl text-sm font-bold outline-none transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-white focus:bg-white/[0.08] focus:ring-1 focus:ring-indigo-500/30' : 'bg-slate-50 border-slate-200 focus:bg-white focus:ring-1 focus:ring-indigo-500/30'}`}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        if (showSearchDropdown && searchQuery && filteredProducts.length > 0) {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            const product =
+                                                highlightedIndex >= 0
+                                                    ? filteredProducts[highlightedIndex]
+                                                    : filteredProducts[0];
+                                            if (product) {
+                                                setProductDetailModal({
+                                                    isOpen: true,
+                                                    product,
+                                                    quantity: 1,
+                                                    discountPercentage: 0,
+                                                    discountAmount: 0
+                                                });
+                                                setShowSearchDropdown(false);
+                                                setHighlightedIndex(-1);
+                                                setTimeout(() => qtyInputRef.current?.focus(), 150);
+                                            }
+                                        } else if (!searchQuery || searchQuery.trim() === '') {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            setIsCustomerModalOpen(true);
+                                        }
+                                        return;
+                                    }
+
+                                    if (!showSearchDropdown || !searchQuery) return;
+                                    const maxIndex = Math.min(filteredProducts.length - 1, 4);
+
+                                    if (e.key === 'ArrowDown') {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setHighlightedIndex(prev => (prev < maxIndex ? prev + 1 : 0));
+                                        return;
+                                    }
+                                    if (e.key === 'ArrowUp') {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setHighlightedIndex(prev => (prev > 0 ? prev - 1 : maxIndex));
+                                        return;
+                                    }
+                                }}
+                                className={`w-full pl-14 pr-6 py-2.5 border rounded-2xl text-sm font-bold outline-none transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-white focus:bg-white/[0.08] focus:ring-1 focus:ring-indigo-500/30' : 'bg-slate-50 border-slate-200 focus:bg-white focus:ring-1 focus:ring-indigo-500/30'}`}
                             />
                             <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
                                 <span className={`text-[10px] font-black px-2 py-1 rounded-md ${isDarkMode ? 'bg-white/5 text-slate-500' : 'bg-white text-slate-400 border'}`}>F1</span>
@@ -625,7 +1191,8 @@ const POSPage = () => {
                                     {filteredProducts.slice(0, 5).map((product, index) => (
                                         <div
                                             key={product.id}
-                                            onClick={() => {
+                                            onMouseDown={(e) => {
+                                                e.preventDefault();
                                                 // Open product detail popup instead of direct add
                                                 setProductDetailModal({
                                                     isOpen: true,
@@ -652,31 +1219,47 @@ const POSPage = () => {
                                                 <p className={`text-sm font-bold truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{product.name}</p>
                                                 <p className={`text-xs ${isDarkMode ? 'text-slate-500' : 'text-slate-500'}`}>SKU: {product.sku}</p>
                                             </div>
-                                            <p className="text-sm font-black text-indigo-500">{formatLKR(product.price)}</p>
+                                            <p className="text-sm font-black text-indigo-500">{formatCurrency(product.price)}</p>
                                         </div>
                                     ))}
                                 </div>
                             )}
                         </div>
-                        <div className="flex items-center gap-4">
-                            <button onClick={() => navigate('/dashboard')} className={`w-14 h-14 rounded-2xl flex items-center justify-center border transition-all hover:bg-rose-500 hover:text-white ${isDarkMode ? 'bg-rose-500/10 border-rose-500/20 text-rose-50' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                                <X size={20} />
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={() => setIsShortcutsModalOpen(true)}
+                                title="Keyboard Shortcuts"
+                                className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-all ${isDarkMode ? 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-indigo-600' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-indigo-600 hover:text-white'}`}
+                            >
+                                <HelpCircle size={18} />
+                            </button>
+                            {!isFullscreen && (
+                                <button
+                                    onClick={toggleFullscreen}
+                                    title="Enter Fullscreen"
+                                    className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-all ${isDarkMode ? 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-indigo-600' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-indigo-600 hover:text-white'}`}
+                                >
+                                    <Maximize2 size={18} />
+                                </button>
+                            )}
+                            <button onClick={() => navigate('/dashboard')} className={`w-10 h-10 rounded-xl flex items-center justify-center border transition-all hover:bg-rose-500 hover:text-white ${isDarkMode ? 'bg-rose-500/10 border-rose-500/20 text-rose-50' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
+                                <X size={18} />
                             </button>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3 overflow-x-auto pb-2 no-scrollbar">
-                        <button 
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                        <button
                             onClick={() => setSelectedCategory('All')}
-                            className={`px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${selectedCategory === 'All' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : (isDarkMode ? 'bg-white/5 text-slate-500 hover:text-white' : 'bg-white border border-slate-100 text-slate-400 hover:border-indigo-100 hover:text-indigo-600')}`}
+                            className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${selectedCategory === 'All' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : (isDarkMode ? 'bg-white/5 text-slate-500 hover:text-white' : 'bg-white border border-slate-100 text-slate-400 hover:border-indigo-100 hover:text-indigo-600')}`}
                         >
-                            All Categories
+                            All
                         </button>
                         {categories?.map(cat => (
-                            <button 
+                            <button
                                 key={cat.id}
                                 onClick={() => setSelectedCategory(cat.name)}
-                                className={`px-6 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${selectedCategory === cat.name ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : (isDarkMode ? 'bg-white/5 text-slate-500 hover:text-white' : 'bg-white border border-slate-100 text-slate-400 hover:border-indigo-100 hover:text-indigo-600')}`}
+                                className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${selectedCategory === cat.name ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : (isDarkMode ? 'bg-white/5 text-slate-500 hover:text-white' : 'bg-white border border-slate-100 text-slate-400 hover:border-indigo-100 hover:text-indigo-600')}`}
                             >
                                 {cat.name}
                             </button>
@@ -684,7 +1267,7 @@ const POSPage = () => {
                     </div>
                 </header>
 
-                <main className="flex-1 overflow-y-auto p-4 md:p-5 custom-scrollbar">
+                <main className="flex-1 overflow-y-auto p-3 custom-scrollbar">
                     <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
                         {filteredProducts.map(product => {
                             const cartItem = cart.find(item => item.id === product.id);
@@ -708,7 +1291,7 @@ const POSPage = () => {
                                     </div>
                                     <div className="mt-2 flex items-end justify-between gap-1">
                                         <div className="min-w-0">
-                                            <p className={`text-xs font-black italic tracking-tighter truncate ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>{formatLKR(product.price)}</p>
+                                            <p className={`text-xs font-black italic tracking-tighter truncate ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>{formatCurrency(product.price)}</p>
                                             <p className={`text-[7px] font-bold uppercase tracking-widest mt-0.5 ${isLowStock ? 'text-rose-500' : 'text-emerald-500'}`}>
                                                 {currentStock} in stock
                                             </p>
@@ -727,212 +1310,6 @@ const POSPage = () => {
                 </main>
             </div>
 
-            {/* 2. Right: Active Cart */}
-            <aside className={`w-[480px] border-l flex flex-col h-screen sticky top-0 overflow-hidden ${isDarkMode ? 'bg-[#0c0d10] border-white/5' : 'bg-white border-slate-200 shadow-2xl'}`}>
-                {/* Fixed Header */}
-                <header className={`p-6 border-b shrink-0 ${isDarkMode ? 'border-white/5' : 'border-slate-100'}`}>
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/20">
-                                <ShoppingCart size={20} />
-                            </div>
-                            <h2 className={`text-xl font-black italic uppercase tracking-tighter ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Active Sale</h2>
-                        </div>
-                        <button 
-                            onClick={() => setCart([])}
-                            className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${isDarkMode ? 'text-slate-600 hover:text-rose-500 hover:bg-rose-500/5' : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'}`}
-                        >
-                            Clear
-                        </button>
-                    </div>
-
-                    <button 
-                        onClick={() => setIsCustomerModalOpen(true)}
-                        className={`w-full p-4 rounded-2xl border flex items-center justify-between group transition-all ${isDarkMode ? 'bg-white/[0.02] border-white/5 hover:bg-white/[0.05]' : 'bg-slate-50 border-slate-100 hover:bg-white hover:border-indigo-100'}`}
-                    >
-                        <div className="flex items-center gap-4">
-                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${isDarkMode ? 'bg-white/5 text-slate-500 group-hover:text-indigo-400' : 'bg-white text-slate-400 group-hover:text-indigo-600'}`}>
-                                <User size={18} />
-                            </div>
-                            <div className="text-left">
-                                <p className={`text-[9px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Customer</p>
-                                <p className={`font-black uppercase italic ${selectedCustomer ? (isDarkMode ? 'text-white' : 'text-slate-900') : 'text-rose-500'}`}>
-                                    {selectedCustomer?.name || 'Select Customer Required'}
-                                </p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <ChevronRight size={16} className={`transition-transform group-hover:translate-x-1 ${isDarkMode ? 'text-slate-700' : 'text-slate-300'}`} />
-                        </div>
-                    </button>
-                </header>
-
-                {/* Scrollable Items Section */}
-                <div className="flex-1 overflow-y-auto px-4 py-2 custom-scrollbar">
-                    {cart.length === 0 ? (
-                        <div className="h-full flex flex-col items-center justify-center text-center space-y-4 opacity-10 grayscale">
-                            <ShoppingCart size={80} strokeWidth={1} />
-                            <p className="text-sm font-black uppercase tracking-[0.4em]">Empty Cart</p>
-                        </div>
-                    ) : (
-                        <div ref={cartListRef} className="divide-y divide-white/5">
-                            {cart.map(item => {
-                                const lineSubtotal = item.price * item.quantity;
-                                const lineDiscount = (lineSubtotal * (item.discountPercentage / 100)) + (Number(item.discountAmount) || 0);
-                                const lineTotal = Math.max(0, lineSubtotal - lineDiscount);
-
-                                return (
-                                    <div 
-                                        key={item.id} 
-                                        data-cart-item 
-                                        tabIndex={0}
-                                        className="group py-3 flex items-center gap-4 transition-all hover:bg-white/[0.01] px-2 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500/30"
-                                    >
-                                        {/* Name & Price */}
-                                        <div className="flex-1 min-w-0 pr-2">
-                                            <h4 className={`font-bold text-[13px] tracking-tight leading-snug ${isDarkMode ? 'text-white/90' : 'text-slate-900'}`}>{item.name}</h4>
-                                            <p className={`text-[11px] font-black italic tracking-tighter ${isDarkMode ? 'text-indigo-400/80' : 'text-indigo-600'}`}>{formatLKR(item.price)}</p>
-                                        </div>
-
-                                        {/* Inline Discounts */}
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                            <div className="relative group/input">
-                                                <input 
-                                                    type="number" 
-                                                    placeholder="%" 
-                                                    value={item.discountPercentage || ''} 
-                                                    onChange={(e) => updateDiscount(item.id, 'PERCENTAGE', e.target.value)}
-                                                    className={`w-10 h-8 rounded-lg text-[10px] text-center font-black outline-none border transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-emerald-400 placeholder-slate-700 focus:border-emerald-500/30' : 'bg-slate-50 border-slate-100 text-emerald-600 placeholder-slate-300 focus:border-emerald-200'}`}
-                                                />
-                                                <span className="absolute -top-1.5 -right-1 text-[8px] font-black text-emerald-500/50 bg-inherit px-0.5">%</span>
-                                            </div>
-                                            <div className="relative group/input">
-                                                <input 
-                                                    type="number" 
-                                                    placeholder="LKR" 
-                                                    value={item.discountAmount || ''} 
-                                                    onChange={(e) => updateDiscount(item.id, 'AMOUNT', e.target.value)}
-                                                    className={`w-14 h-8 rounded-lg text-[10px] text-center font-black outline-none border transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-emerald-400 placeholder-slate-700 focus:border-emerald-500/30' : 'bg-slate-50 border-slate-100 text-emerald-600 placeholder-slate-300 focus:border-emerald-200'}`}
-                                                />
-                                                <span className="absolute -top-1.5 -right-1 text-[8px] font-black text-emerald-500/50 bg-inherit px-0.5">Rs</span>
-                                            </div>
-                                        </div>
-
-                                        {/* Quantity Controls */}
-                                        <div className={`flex items-center shrink-0 rounded-lg border h-8 overflow-hidden ${isDarkMode ? 'bg-black/20 border-white/5' : 'bg-white border-slate-200'}`}>
-                                            <button onClick={() => updateQuantity(item.id, -1)} className={`w-7 h-full flex items-center justify-center transition-all ${isDarkMode ? 'hover:bg-white/5 text-slate-500' : 'hover:bg-slate-50 text-slate-400'}`}><Minus size={12} /></button>
-                                            <input 
-                                                type="number"
-                                                value={item.quantity}
-                                                onChange={(e) => setQuantity(item.id, e.target.value)}
-                                                onBlur={(e) => {
-                                                    if (!e.target.value || parseInt(e.target.value) < 1) {
-                                                        setQuantity(item.id, 1);
-                                                    }
-                                                }}
-                                                className={`w-10 h-full text-center font-black italic text-sm bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${isDarkMode ? 'text-white' : 'text-slate-900'}`}
-                                            />
-                                            <button onClick={() => updateQuantity(item.id, 1)} className={`w-7 h-full flex items-center justify-center transition-all ${isDarkMode ? 'hover:bg-white/5 text-slate-500' : 'hover:bg-slate-50 text-slate-400'}`}><Plus size={12} /></button>
-                                        </div>
-
-                                        {/* Line Total */}
-                                        <div className="w-24 text-right shrink-0">
-                                            <p className={`text-[13px] font-black italic tracking-tighter ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                                                {formatLKR(lineTotal)}
-                                            </p>
-                                        </div>
-
-                                        {/* Delete Button */}
-                                        <button 
-                                            onClick={() => removeFromCart(item.id)} 
-                                            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:text-rose-500 hover:bg-rose-500/10 transition-all opacity-40 group-hover:opacity-100"
-                                        >
-                                            <Trash2 size={14} />
-                                        </button>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
-
-                {/* Sticky Bottom Summary */}
-                <div className={`p-4 border-t shrink-0 sticky bottom-0 z-20 ${isDarkMode ? 'bg-[#0f1016] border-white/5 shadow-[0_-15px_30px_rgba(0,0,0,0.5)]' : 'bg-white border-slate-100 shadow-[0_-8px_20px_rgba(0,0,0,0.03)]'}`}>
-                    {/* 1. Summary Rows */}
-                    <div className="space-y-2 mb-4">
-                        <div className="flex justify-between items-center px-1">
-                            <span className={`text-[11px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                                Total Items ({cart.length})
-                            </span>
-                            <span className={`text-sm font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                                {formatLKR(itemsSubtotal)}
-                            </span>
-                        </div>
-                        
-                        {itemsDiscount > 0 && (
-                            <div className="flex justify-between items-center px-1">
-                                <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-500/80">Item Savings</span>
-                                <span className="text-sm font-bold text-emerald-500">-{formatLKR(itemsDiscount)}</span>
-                            </div>
-                        )}
-
-                        <div className="flex justify-between items-center px-1 group">
-                            <span className={`text-[11px] font-semibold uppercase tracking-wider ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                                Manual Discount
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                                <span className={`text-[10px] font-bold ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Rs.</span>
-                                <input 
-                                    type="number"
-                                    value={invoiceDiscount || ''}
-                                    onChange={(e) => setInvoiceDiscount(Number(e.target.value) || 0)}
-                                    placeholder="0"
-                                    className={`w-20 text-right bg-transparent border-b border-dashed outline-none font-bold text-sm transition-colors ${isDarkMode ? 'border-white/10 text-white focus:border-indigo-500' : 'border-slate-200 text-slate-900 focus:border-indigo-400'}`}
-                                />
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* 2. Divider */}
-                    <div className={`h-px mb-4 ${isDarkMode ? 'bg-white/5' : 'bg-slate-100'}`} />
-
-                    {/* 3. Total + Pay Action */}
-                    <div className="flex items-center justify-between gap-4 px-1">
-                        <div className="flex flex-col">
-                            <div className="flex items-center gap-1.5 mb-1">
-                                <p className={`text-[10px] font-bold uppercase tracking-widest ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Payable</p>
-                                <span className={`text-[8px] font-black px-1 py-0.5 rounded-md ${isDarkMode ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' : 'bg-indigo-50 text-indigo-600 border border-indigo-100'}`}>
-                                    LKR
-                                </span>
-                            </div>
-                            <h3 className={`text-2xl font-extrabold tracking-tight leading-none ${isDarkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
-                                {formatLKR(grandTotal)}
-                            </h3>
-                        </div>
-
-                        <button 
-                            onClick={handleCheckout}
-                            disabled={cart.length === 0 || createInvoiceMutation.isPending}
-                            className={`flex-1 h-12 rounded-[14px] font-bold uppercase tracking-wider text-sm transition-all flex items-center justify-center gap-2.5 active:scale-[0.98] ${
-                                cart.length === 0 
-                                ? (isDarkMode ? 'bg-white/5 text-slate-700 cursor-not-allowed opacity-50' : 'bg-slate-100 text-slate-400 cursor-not-allowed opacity-50') 
-                                : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-600/20'
-                            }`}
-                        >
-                            {createInvoiceMutation.isPending ? (
-                                <CircularProgress size={18} color="inherit" />
-                            ) : (
-                                <>
-                                    <CreditCard size={18} />
-                                    <span>Pay Now</span>
-                                    <span className="text-[9px] opacity-40 font-bold ml-1 border border-white/30 px-1.5 py-0.5 rounded-md">F12</span>
-                                </>
-                            )}
-                        </button>
-                    </div>
-                </div>
-            </aside>
-
             {/* Checkout Modal */}
             <Modal
                 isOpen={isCheckoutModalOpen}
@@ -940,71 +1317,241 @@ const POSPage = () => {
                 title="Complete Transaction"
                 dark={isDarkMode}
                 onSubmit={confirmPayment}
+                noScroll={true}
                 footer={
-                    <div className="flex flex-col gap-4 w-full">
+                    <div className="flex flex-col gap-2 w-full">
                         <button 
                             type="submit" 
                             disabled={createInvoiceMutation.isPending}
-                            className="bg-indigo-600 text-white py-6 rounded-[28px] font-black text-lg uppercase italic tracking-widest shadow-xl shadow-indigo-600/20 active:scale-95 flex items-center justify-center gap-3"
+                            className="bg-indigo-600 text-white py-4 rounded-[20px] font-black text-sm uppercase italic tracking-widest shadow-xl shadow-indigo-600/20 active:scale-95 flex items-center justify-center gap-3"
                         >
-                            {createInvoiceMutation.isPending ? <CircularProgress size={20} color="inherit" /> : 'Confirm & Collect'}
+                            {createInvoiceMutation.isPending ? <CircularProgress size={18} color="inherit" /> : 'Confirm & Collect'}
                         </button>
                     </div>
                 }
             >
-                <div className="space-y-10 py-6">
+                <div className="space-y-4 py-2">
                     <div className="text-center">
-                        <p className={`text-[10px] font-black uppercase tracking-[0.3em] mb-2 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Amount Payable</p>
-                        <h2 className="text-6xl font-black italic tracking-tighter text-indigo-500">{formatLKR(grandTotal)}</h2>
+                        <p className={`text-[9px] font-black uppercase tracking-[0.3em] mb-1 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>
+                            {appliedCredit > 0 ? 'Remaining Due' : 'Amount Payable'}
+                        </p>
+                        <h2 className="text-4xl font-black italic tracking-tighter text-indigo-500">{formatCurrency(remainingDue)}</h2>
+                        {appliedCredit > 0 && (
+                            <p className="text-[8px] font-bold text-amber-500 mt-1 uppercase tracking-wider">
+                                (Store Credit of {formatCurrency(appliedCredit)} Applied to original {formatCurrency(grandTotal)})
+                            </p>
+                        )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    {selectedCustomer && (selectedCustomer.creditBalance || 0) > 0 && (
+                        <div className={`p-2.5 rounded-xl border flex items-center justify-between transition-all ${isDarkMode ? 'bg-[#15161c] border-white/5' : 'bg-slate-50 border-slate-100 shadow-sm'}`}>
+                            <div className="flex items-center gap-3">
+                                <input
+                                    type="checkbox"
+                                    id="apply-credit-checkbox"
+                                    checked={applyStoreCredit}
+                                    onChange={(e) => setApplyStoreCredit(e.target.checked)}
+                                    className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500/50 cursor-pointer"
+                                />
+                                <label htmlFor="apply-credit-checkbox" className="cursor-pointer text-left">
+                                    <p className={`text-[9px] font-black uppercase tracking-widest ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                        Apply Customer Credit
+                                    </p>
+                                    <p className={`text-[8px] font-bold ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>
+                                        Available balance: {formatCurrency(selectedCustomer.creditBalance)}
+                                    </p>
+                                </label>
+                            </div>
+                            {applyStoreCredit && (
+                                <span className="text-xs font-black italic text-amber-500">
+                                    -{formatCurrency(appliedCredit)}
+                                </span>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Keyboard hint */}
+                    {checkoutFocusSection === 'PAYMENT_METHOD' && (
+                        <p className={`text-[9px] font-bold text-center tracking-widest uppercase mb-1 ${isDarkMode ? 'text-indigo-400/60' : 'text-indigo-400'}`}>
+                            ← → to switch &nbsp;·&nbsp; Enter to confirm
+                        </p>
+                    )}
+                    <div className="grid grid-cols-3 gap-3">
                         <button 
                             type="button"
-                            onClick={() => setPaymentMethod('CASH')}
-                            className={`p-6 rounded-[28px] border flex flex-col items-center gap-4 transition-all ${paymentMethod === 'CASH' ? 'bg-emerald-600 text-white border-emerald-600 shadow-xl shadow-emerald-600/20' : (isDarkMode ? 'bg-white/5 border-white/5 text-slate-500 hover:bg-white/10' : 'bg-slate-50 border-slate-100 text-slate-400 hover:bg-white hover:border-emerald-200')}`}
+                            onClick={() => { setPaymentMethod('CASH'); setCheckoutFocusSection('PAYMENT_METHOD'); }}
+                            className={`p-3 rounded-[16px] border flex flex-col items-center justify-center gap-2 transition-all ${
+                                paymentMethod === 'CASH'
+                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xl shadow-emerald-600/20'
+                                    : (isDarkMode ? 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10' : 'bg-slate-50 border-slate-100 text-slate-500 hover:bg-white hover:border-emerald-200')
+                            } ${checkoutFocusSection === 'PAYMENT_METHOD' && paymentMethod === 'CASH' ? 'ring-2 ring-emerald-400 ring-offset-2 ring-offset-transparent' : ''}`}
                         >
-                            <DollarSign size={32} />
-                            <span className="text-[10px] font-black uppercase tracking-widest">Cash</span>
+                            <DollarSign size={20} />
+                            <span className="text-[9px] font-black uppercase tracking-widest">Cash</span>
                         </button>
                         <button 
                             type="button"
-                            onClick={() => setPaymentMethod('CARD')}
-                            className={`p-6 rounded-[28px] border flex flex-col items-center gap-4 transition-all ${paymentMethod === 'CARD' ? 'bg-indigo-600 text-white border-indigo-600 shadow-xl shadow-indigo-600/20' : (isDarkMode ? 'bg-white/5 border-white/5 text-slate-500 hover:bg-white/10' : 'bg-slate-50 border-slate-100 text-slate-400 hover:bg-white hover:border-indigo-200')}`}
+                            onClick={() => { setPaymentMethod('CARD'); setCheckoutFocusSection('PAYMENT_METHOD'); }}
+                            className={`p-3 rounded-[16px] border flex flex-col items-center justify-center gap-2 transition-all ${
+                                paymentMethod === 'CARD'
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xl shadow-indigo-600/20'
+                                    : (isDarkMode ? 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10' : 'bg-slate-50 border-slate-100 text-slate-500 hover:bg-white hover:border-indigo-200')
+                            } ${checkoutFocusSection === 'PAYMENT_METHOD' && paymentMethod === 'CARD' ? 'ring-2 ring-indigo-400 ring-offset-2 ring-offset-transparent' : ''}`}
                         >
-                            <CreditCard size={32} />
-                            <span className="text-[10px] font-black uppercase tracking-widest">Card / Digital</span>
+                            <CreditCard size={20} />
+                            <span className="text-[9px] font-black uppercase tracking-widest">Card</span>
+                        </button>
+                        <button 
+                            type="button"
+                            disabled={!selectedCustomer || (selectedCustomer.creditBalance || 0) < grandTotal}
+                            onClick={() => { setPaymentMethod('CUSTOMER_CREDIT'); setCheckoutFocusSection('PAYMENT_METHOD'); }}
+                            className={`p-3 rounded-[16px] border flex flex-col items-center justify-center gap-2 transition-all ${
+                                paymentMethod === 'CUSTOMER_CREDIT' 
+                                    ? 'bg-amber-600 text-white border-amber-600 shadow-xl shadow-amber-600/20' 
+                                    : (!selectedCustomer || (selectedCustomer.creditBalance || 0) < grandTotal)
+                                        ? 'opacity-40 cursor-not-allowed bg-transparent border-white/5 text-slate-600'
+                                        : (isDarkMode ? 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10' : 'bg-slate-50 border-slate-100 text-slate-500 hover:bg-white hover:border-amber-200')
+                            } ${checkoutFocusSection === 'PAYMENT_METHOD' && paymentMethod === 'CUSTOMER_CREDIT' ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-transparent' : ''}`}
+                        >
+                            <Zap size={20} />
+                            <span className="text-[9px] font-black uppercase tracking-widest">Credit</span>
+                            <span className="text-[8px] font-bold text-amber-500">
+                                {selectedCustomer ? formatCurrency(selectedCustomer.creditBalance || 0) : '0.00'}
+                            </span>
                         </button>
                     </div>
 
                     {paymentMethod === 'CASH' && (
-                        <div className="space-y-6 animate-in slide-in-from-top-4 duration-300">
-                            <div className="flex gap-2 justify-center">
-                                {[500, 1000, 5000].map(amt => (
-                                    <button 
-                                        key={amt}
+                        <div className="space-y-4 animate-in slide-in-from-top-4 duration-300">
+                            {/* Quick Cash buttons */}
+                            <div>
+                                {checkoutFocusSection === 'QUICK_CASH' && (
+                                    <p className={`text-[8px] font-bold text-center tracking-widest uppercase mb-1.5 ${isDarkMode ? 'text-indigo-400/60' : 'text-indigo-400'}`}>
+                                        ← → switch &nbsp;·&nbsp; ↑ back &nbsp;·&nbsp; ↓/Enter cash
+                                    </p>
+                                )}
+                                <div className="flex gap-1.5 justify-center">
+                                    {[500, 1000, 2000, 5000].map((amt, idx) => (
+                                        <button 
+                                            key={amt}
+                                            type="button"
+                                            onClick={() => { quickCash(amt); setCheckoutFocusSection('CASH_INPUT'); setHighlightedQuickCashIndex(-1); setTimeout(() => cashInputRef.current?.focus(), 30); }}
+                                            className={`px-3 py-1.5 rounded-lg border text-[9px] font-black uppercase tracking-wider transition-all ${
+                                                highlightedQuickCashIndex === idx
+                                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-md scale-105'
+                                                    : (isDarkMode ? 'bg-white/5 border-white/5 hover:bg-white/10' : 'bg-slate-50 border-slate-200 hover:bg-white shadow-sm')
+                                            }`}
+                                        >
+                                            {amt}
+                                        </button>
+                                    ))}
+                                    <button
                                         type="button"
-                                        onClick={() => quickCash(amt)}
-                                        className={`px-4 py-2 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${isDarkMode ? 'bg-white/5 border-white/5 hover:bg-white/10' : 'bg-slate-50 border-slate-200 hover:bg-white shadow-sm'}`}
+                                        onClick={() => { setCashAmount(grandTotal.toString()); setCheckoutFocusSection('CASH_INPUT'); setTimeout(() => cashInputRef.current?.focus(), 30); }}
+                                        className={`px-3 py-1.5 rounded-lg border text-[9px] font-black uppercase tracking-wider transition-all ${isDarkMode ? 'bg-white/5 border-white/5 hover:bg-white/10' : 'bg-slate-50 border-slate-200 hover:bg-white shadow-sm'}`}
                                     >
-                                        +{amt}
+                                        Exact
                                     </button>
-                                ))}
-                                <button type="button" onClick={() => setCashAmount(grandTotal.toString())} className={`px-4 py-2 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${isDarkMode ? 'bg-white/5 border-white/5 hover:bg-white/10' : 'bg-slate-50 border-slate-200 hover:bg-white shadow-sm'}`}>Exact</button>
+                                </div>
                             </div>
+                            {/* Cash Input */}
+                            {checkoutFocusSection === 'CASH_INPUT' && (
+                                <p className={`text-[8px] font-bold text-center tracking-widest uppercase -mb-1.5 ${isDarkMode ? 'text-indigo-400/60' : 'text-indigo-400'}`}>
+                                    ↑ back &nbsp;·&nbsp; Enter confirm
+                                </p>
+                            )}
                             <Input 
+                                ref={cashInputRef}
                                 dark={isDarkMode}
                                 label="Cash Received"
                                 type="number"
                                 value={cashAmount}
                                 onChange={(e) => setCashAmount(e.target.value)}
+                                onFocus={() => setCheckoutFocusSection('CASH_INPUT')}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        confirmPayment();
+                                    }
+                                }}
                                 placeholder="Enter amount..."
-                                autoFocus
+                                className="py-2.5 px-4"
                             />
-                            {Number(cashAmount) > grandTotal && (
-                                <div className="text-center p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-500 mb-1">Return Change</p>
-                                    <p className="text-2xl font-black italic tracking-tighter text-emerald-500">{formatLKR(Number(cashAmount) - grandTotal)}</p>
+                            {Number(cashAmount) > remainingDue && (
+                                <div className="space-y-4">
+                                    {/* Summary box — always green for walk-in, toggles for regular */}
+                                    <div className={`text-center p-4 rounded-2xl border transition-all ${
+                                        selectedCustomer?.customerType === 'WALK_IN'
+                                            ? 'bg-emerald-500/10 border-emerald-500/20'
+                                            : (keepExcessAsCredit ? 'bg-amber-500/10 border-amber-500/20' : 'bg-emerald-500/10 border-emerald-500/20')
+                                    }`}>
+                                        <p className={`text-[10px] font-black uppercase tracking-widest mb-1 ${
+                                            selectedCustomer?.customerType === 'WALK_IN'
+                                                ? 'text-emerald-500'
+                                                : (keepExcessAsCredit ? 'text-amber-500' : 'text-emerald-500')
+                                        }`}>
+                                            {(selectedCustomer?.customerType !== 'WALK_IN' && keepExcessAsCredit)
+                                                ? 'Excess Stored as Credit'
+                                                : 'Change to Return'}
+                                        </p>
+                                        <p className={`text-2xl font-black italic tracking-tighter ${
+                                            selectedCustomer?.customerType === 'WALK_IN'
+                                                ? 'text-emerald-500'
+                                                : (keepExcessAsCredit ? 'text-amber-500' : 'text-emerald-500')
+                                        }`}>{formatCurrency(Number(cashAmount) - remainingDue)}</p>
+                                        <p className={`text-[10px] font-bold mt-1 ${
+                                            selectedCustomer?.customerType === 'WALK_IN'
+                                                ? 'text-emerald-400/80'
+                                                : (keepExcessAsCredit ? 'text-amber-400/80' : 'text-emerald-400/80')
+                                        }`}>
+                                            {(selectedCustomer?.customerType !== 'WALK_IN' && keepExcessAsCredit)
+                                                ? `Excess payment of ${formatCurrency(Number(cashAmount) - remainingDue)} will be added to Customer Credit.`
+                                                : `Cashier must physically return ${formatCurrency(Number(cashAmount) - remainingDue)} change.`
+                                            }
+                                        </p>
+                                    </div>
+
+                                    {/* Walk-In notice — shown instead of the 2-button choice */}
+                                    {selectedCustomer?.customerType === 'WALK_IN' && (
+                                        <div className={`flex items-start gap-3 p-3 rounded-xl border ${
+                                            isDarkMode
+                                                ? 'bg-sky-500/5 border-sky-500/20 text-sky-400'
+                                                : 'bg-sky-50 border-sky-200 text-sky-600'
+                                        }`}>
+                                            <span className="text-sm mt-0.5 shrink-0">ℹ️</span>
+                                            <p className="text-[10px] font-bold leading-relaxed">
+                                                Walk-In customers cannot store credit. Change must be physically returned to the customer.
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {/* Choice buttons — only for REGULAR customers */}
+                                    {selectedCustomer?.customerType !== 'WALK_IN' && (
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => setKeepExcessAsCredit(false)}
+                                                className={`p-2.5 rounded-lg border flex flex-col items-center justify-center gap-1 transition-all ${
+                                                    !keepExcessAsCredit
+                                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-md font-black'
+                                                        : (isDarkMode ? 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10' : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-white hover:border-emerald-200')
+                                                }`}
+                                            >
+                                                <span className="text-[9px] font-black uppercase tracking-widest">Return Change</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setKeepExcessAsCredit(true)}
+                                                className={`p-2.5 rounded-lg border flex flex-col items-center justify-center gap-1 transition-all ${
+                                                    keepExcessAsCredit
+                                                        ? 'bg-amber-600 text-white border-amber-600 shadow-md font-black'
+                                                        : (isDarkMode ? 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10' : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-white hover:border-amber-200')
+                                                }`}
+                                            >
+                                                <span className="text-[9px] font-black uppercase tracking-widest">Keep as Credit</span>
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -1017,27 +1564,31 @@ const POSPage = () => {
                 isOpen={isSuccessModalOpen}
                 onClose={() => {
                     setIsSuccessModalOpen(false);
-                    // Clear customer when closing success modal
-                    setSelectedCustomer(null);
+                    // Reset to default walk-in for the next transaction
                     localStorage.removeItem('pos_selected_customer');
-                    // Reset cart and other state
                     setCart([]);
                     setInvoiceDiscount(0);
                     setCashAmount('');
                     setLastTransaction(null);
+                    walkInService.getDefaultWalkIn()
+                        .then(c => setSelectedCustomer(c))
+                        .catch(() => setSelectedCustomer(null));
                 }}
                 title="Transaction Complete"
                 dark={isDarkMode}
+                noScroll={true}
                 footer={
-                    <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-2">
                         {invoicePaidStatus !== 'PAID' && (
                             <button
                                 onClick={() => updateInvoiceStatusMutation.mutate({
                                     id: lastTransaction?.id || lastTransaction?.invoiceId,
-                                    status: 'PAID'
+                                    amountPaid: remainingDue > 0 ? (paymentMethod === 'CASH' ? (keepExcessAsCredit ? Number(cashAmount) : remainingDue) : remainingDue) : 0,
+                                    creditApplied: appliedCredit,
+                                    paymentMethod: remainingDue > 0 ? paymentMethod : 'CUSTOMER_CREDIT'
                                 })}
                                 disabled={updateInvoiceStatusMutation.isPending}
-                                className={`w-full py-5 rounded-[24px] font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 flex items-center justify-center gap-2 transition-all ${
+                                className={`w-full py-3.5 rounded-[16px] font-black text-xs uppercase tracking-widest shadow-lg active:scale-95 flex items-center justify-center gap-2 transition-all ${
                                     isDarkMode
                                         ? 'bg-emerald-600/90 text-white hover:bg-emerald-500 shadow-emerald-600/20'
                                         : 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-emerald-500/20'
@@ -1046,61 +1597,104 @@ const POSPage = () => {
                                 {updateInvoiceStatusMutation.isPending ? (
                                     <CircularProgress size={16} color="inherit" />
                                 ) : (
-                                    <><CheckCircle2 size={16} /> Mark as Paid</>
+                                    <><CheckCircle2 size={14} /> Mark as Paid</>
                                 )}
                             </button>
                         )}
                         <button
                             onClick={() => {
                                 setIsSuccessModalOpen(false);
-                                // Clear customer for new transaction
-                                setSelectedCustomer(null);
+                                // Reset to default walk-in for the next transaction
                                 localStorage.removeItem('pos_selected_customer');
-                                // Reset other state
                                 setCart([]);
                                 setInvoiceDiscount(0);
                                 setCashAmount('');
                                 setLastTransaction(null);
+                                walkInService.getDefaultWalkIn()
+                                    .then(c => setSelectedCustomer(c))
+                                    .catch(() => setSelectedCustomer(null));
                             }}
-                            className="w-full bg-indigo-600 text-white py-5 rounded-[24px] font-black text-xs uppercase tracking-widest hover:bg-indigo-500 shadow-xl shadow-indigo-600/20 active:scale-95 flex items-center justify-center gap-2"
+                            className="w-full bg-indigo-600 text-white py-3.5 rounded-[16px] font-black text-xs uppercase tracking-widest hover:bg-indigo-500 shadow-lg shadow-indigo-600/20 active:scale-95 flex items-center justify-center gap-2"
                         >
-                            <Zap size={16} /> New Transaction
+                            <Zap size={14} /> New Transaction
                         </button>
-                        <button className={`w-full py-4 rounded-[20px] font-black text-[10px] uppercase tracking-widest border transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-slate-500 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-indigo-600'}`}>
-                            <Printer size={16} className="inline mr-2" /> Print Last Receipt
+                        <button 
+                            onClick={async () => {
+                                const id = lastTransaction?.id || lastTransaction?.invoiceId;
+                                if (id) {
+                                    try {
+                                        await invoiceService.printPdf(id);
+                                    } catch (err) {
+                                        toast.error("Failed to generate printable receipt");
+                                    }
+                                } else {
+                                    toast.error("No transaction found to print");
+                                }
+                            }}
+                            className={`w-full py-2.5 rounded-[14px] font-black text-[9px] uppercase tracking-widest border transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-slate-500 hover:text-white' : 'bg-slate-50 border-slate-200 text-slate-400 hover:text-indigo-600'}`}
+                        >
+                            <Printer size={12} className="inline mr-1.5" /> Print Last Receipt
                         </button>
                     </div>
                 }
             >
-                <div className="text-center py-8 space-y-8">
+                <div className="text-center py-2 space-y-4">
                     <div className="relative">
-                        <div className="w-24 h-24 rounded-full bg-emerald-500/20 border-2 border-emerald-500/40 flex items-center justify-center mx-auto relative z-10">
-                            <CheckCircle2 size={48} className="text-emerald-500" />
+                        <div className="w-14 h-14 rounded-full bg-emerald-500/20 border-2 border-emerald-500/40 flex items-center justify-center mx-auto relative z-10">
+                            <CheckCircle2 size={28} className="text-emerald-500" />
                         </div>
-                        <div className="absolute inset-0 bg-emerald-500/20 blur-3xl rounded-full scale-150 animate-pulse" />
                     </div>
                     
                     <div>
-                        <p className={`text-[10px] font-black uppercase tracking-[0.3em] mb-2 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Invoice Generated</p>
-                        <h3 className="text-2xl font-black italic uppercase tracking-tighter">#{lastTransaction?.invoiceNumber}</h3>
+                        <p className={`text-[8px] font-black uppercase tracking-[0.3em] mb-0.5 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Invoice Generated</p>
+                        <h3 className="text-lg font-black italic uppercase tracking-tighter">#{lastTransaction?.invoiceNumber}</h3>
                     </div>
-
+ 
                     {lastTransaction?.change > 0 && (
-                        <div className={`p-6 rounded-[32px] border ${isDarkMode ? 'bg-emerald-500/5 border-emerald-500/10' : 'bg-emerald-50 border-emerald-100'}`}>
-                            <p className="text-[10px] font-black uppercase tracking-widest text-emerald-500 mb-1">Return Change to Customer</p>
-                            <p className="text-4xl font-black italic tracking-tighter text-emerald-600">{formatLKR(lastTransaction.change)}</p>
+                        lastTransaction.keepExcessAsCredit ? (
+                            <div className={`p-3 rounded-2xl border ${isDarkMode ? 'bg-amber-500/5 border-amber-500/10' : 'bg-amber-50 border-amber-100'}`}>
+                                <p className="text-[9px] font-black uppercase tracking-widest text-amber-500 mb-0.5">Excess Stored as Credit</p>
+                                <p className="text-2xl font-black italic tracking-tighter text-amber-600">{formatCurrency(lastTransaction.change)}</p>
+                            </div>
+                        ) : (
+                            <div className={`p-3 rounded-2xl border ${isDarkMode ? 'bg-emerald-500/5 border-emerald-500/10' : 'bg-emerald-50 border-emerald-100'}`}>
+                                <p className="text-[9px] font-black uppercase tracking-widest text-emerald-500 mb-0.5">Return Change to Customer</p>
+                                <p className="text-2xl font-black italic tracking-tighter text-emerald-600">{formatCurrency(lastTransaction.change)}</p>
+                            </div>
+                        )
+                    )}
+                    {paymentMethod === 'CUSTOMER_CREDIT' && lastTransaction?.customer && (
+                        <div className={`p-3 rounded-2xl border ${isDarkMode ? 'bg-amber-500/5 border-amber-500/10' : 'bg-amber-50 border-amber-100'}`}>
+                            <p className="text-[9px] font-black uppercase tracking-widest text-amber-500 mb-0.5">Remaining Customer Credit</p>
+                            <p className="text-2xl font-black italic tracking-tighter text-amber-600">
+                                {formatCurrency(lastTransaction.customer.creditBalance || 0)}
+                            </p>
                         </div>
                     )}
-
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-white/5 border-white/5' : 'bg-slate-50 border-slate-100'}`}>
-                            <p className={`text-[8px] font-black uppercase tracking-widest mb-1 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Total Paid</p>
-                            <p className="font-black text-sm">{formatLKR(lastTransaction?.paidAmount)}</p>
+ 
+                    <div className={`p-3.5 rounded-2xl border text-left space-y-1.5 ${isDarkMode ? 'bg-white/5 border-white/5' : 'bg-slate-50 border-slate-100'}`}>
+                        <div className="flex justify-between text-xs">
+                            <span className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>Grand Total</span>
+                            <span className="font-bold">{formatCurrency(lastTransaction?.totalAmount || grandTotal)}</span>
                         </div>
-                        <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-white/5 border-white/5' : 'bg-slate-50 border-slate-100'}`}>
-                            <p className={`text-[8px] font-black uppercase tracking-widest mb-1 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Payment</p>
-                            <p className="font-black text-sm uppercase">{paymentMethod}</p>
-                        </div>
+                        {lastTransaction?.creditApplied > 0 && (
+                            <div className="flex justify-between text-xs text-amber-500 font-bold">
+                                <span>Store Credit Applied</span>
+                                <span>-{formatCurrency(lastTransaction.creditApplied)}</span>
+                            </div>
+                        )}
+                        {lastTransaction?.amountPaid > 0 && (
+                            <div className="flex justify-between text-xs">
+                                <span>Paid via {lastTransaction?.paymentMethod || paymentMethod}</span>
+                                <span className="font-bold">{formatCurrency(lastTransaction.amountPaid)}</span>
+                            </div>
+                        )}
+                        {lastTransaction?.customer?.creditBalance !== undefined && (
+                            <div className="flex justify-between text-xs border-t pt-2 border-dashed border-slate-500/20">
+                                <span className={isDarkMode ? 'text-slate-500' : 'text-slate-400'}>Remaining Credit</span>
+                                <span className="font-bold text-amber-500">{formatCurrency(lastTransaction.customer.creditBalance)}</span>
+                            </div>
+                        )}
                     </div>
                 </div>
             </Modal>
@@ -1111,28 +1705,29 @@ const POSPage = () => {
                 onClose={cancelProductDetail}
                 title="Add Product"
                 dark={isDarkMode}
+                noScroll={true}
                 footer={
-                    <div className="flex gap-3">
+                    <div className="flex gap-2">
                         <button
                             onClick={cancelProductDetail}
-                            className={`flex-1 py-3 rounded-xl font-bold text-sm transition-all ${isDarkMode ? 'bg-white/5 text-slate-400 hover:bg-white/10' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                            className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${isDarkMode ? 'bg-white/5 text-slate-400 hover:bg-white/10' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                         >
                             Cancel
                         </button>
                         <button
                             onClick={confirmProductDetail}
-                            className="flex-1 py-3 rounded-xl font-bold text-sm bg-indigo-600 text-white hover:bg-indigo-500 transition-all"
+                            className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-indigo-600 text-white hover:bg-indigo-500 transition-all"
                         >
                             Add to Cart
                         </button>
                     </div>
                 }
             >
-                <div className="py-4 space-y-4">
+                <div className="py-2 space-y-3">
                     {productDetailModal.product && (
                         <div className={`p-4 rounded-xl ${isDarkMode ? 'bg-white/5' : 'bg-slate-50'}`}>
                             <p className={`font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{productDetailModal.product.name}</p>
-                            <p className="text-indigo-500 font-black">{formatLKR(productDetailModal.product.price)}</p>
+                            <p className="text-indigo-500 font-black">{formatCurrency(productDetailModal.product.price)}</p>
                             <p className={`text-xs ${isDarkMode ? 'text-slate-500' : 'text-slate-500'}`}>Stock: {productDetailModal.product.availableStock}</p>
                         </div>
                     )}
@@ -1148,13 +1743,15 @@ const POSPage = () => {
                         onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                                 e.preventDefault();
-                                confirmProductDetail();
+                                e.stopPropagation();
+                                discountPctInputRef.current?.focus();
                             }
                         }}
                     />
                     
                     <div className="grid grid-cols-2 gap-4">
                         <Input
+                            ref={discountPctInputRef}
                             dark={isDarkMode}
                             label="Discount %"
                             type="number"
@@ -1162,14 +1759,29 @@ const POSPage = () => {
                             max="100"
                             value={productDetailModal.discountPercentage}
                             onChange={(e) => setProductDetailModal(prev => ({ ...prev, discountPercentage: Math.max(0, Math.min(100, parseFloat(e.target.value) || 0)) }))}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    discountAmtInputRef.current?.focus();
+                                }
+                            }}
                         />
                         <Input
+                            ref={discountAmtInputRef}
                             dark={isDarkMode}
                             label="Discount Amount"
                             type="number"
                             min="0"
                             value={productDetailModal.discountAmount}
                             onChange={(e) => setProductDetailModal(prev => ({ ...prev, discountAmount: Math.max(0, parseFloat(e.target.value) || 0) }))}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    confirmProductDetail();
+                                }
+                            }}
                         />
                     </div>
                     
@@ -1177,7 +1789,7 @@ const POSPage = () => {
                         <div className={`p-3 rounded-lg text-center ${isDarkMode ? 'bg-emerald-500/10' : 'bg-emerald-50'}`}>
                             <p className={`text-xs ${isDarkMode ? 'text-slate-500' : 'text-slate-500'}`}>Line Total</p>
                             <p className="text-xl font-black text-emerald-500">
-                                {formatLKR(
+                                {formatCurrency(
                                     (productDetailModal.product.price * productDetailModal.quantity) - 
                                     ((productDetailModal.product.price * productDetailModal.quantity) * (productDetailModal.discountPercentage / 100)) - 
                                     productDetailModal.discountAmount
@@ -1191,11 +1803,15 @@ const POSPage = () => {
             {/* Customer Modal */}
             <Modal
                 isOpen={isCustomerModalOpen}
-                onClose={() => setIsCustomerModalOpen(false)}
+                onClose={() => {
+                    setIsCustomerModalOpen(false);
+                    setTimeout(() => manualDiscountInputRef.current?.focus(), 150);
+                }}
                 title="Select Customer"
                 dark={isDarkMode}
+                noScroll={true}
             >
-                <div className="py-4 space-y-4">
+                <div className="py-2 space-y-2.5">
                     {/* Customer Search */}
                     <div className="relative">
                         <Search className={`absolute left-4 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`} size={18} />
@@ -1211,6 +1827,37 @@ const POSPage = () => {
                             }}
                             onFocus={() => setShowCustomerDropdown(customerSearchQuery.length > 0)}
                             onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    if (showCustomerDropdown && customerSearchQuery) {
+                                        const customer = highlightedCustomerIndex >= 0
+                                            ? filteredCustomers[highlightedCustomerIndex]
+                                            : filteredCustomers[0];
+                                        if (customer) {
+                                            handleCustomerSelect(customer);
+                                            setShowCustomerDropdown(false);
+                                            setCustomerSearchQuery('');
+                                            setHighlightedCustomerIndex(-1);
+                                        } else {
+                                            // No customer found, toggle Quick Add and focus
+                                            setNewCustomer({ 
+                                                name: customerSearchQuery, 
+                                                phone: '', 
+                                                email: '' 
+                                            });
+                                            setIsQuickAddMode(true);
+                                            setShowCustomerDropdown(false);
+                                            setTimeout(() => phoneInputRef.current?.focus(), 150);
+                                        }
+                                    } else {
+                                        // Empty query, close the modal and focus manual discount
+                                        setIsCustomerModalOpen(false);
+                                        setTimeout(() => manualDiscountInputRef.current?.focus(), 150);
+                                    }
+                                }
+                            }}
                             className={`w-full pl-12 pr-4 py-3 rounded-xl text-sm font-bold outline-none transition-all ${isDarkMode ? 'bg-white/5 border border-white/10 text-white focus:bg-white/[0.08]' : 'bg-slate-50 border border-slate-200 text-slate-900 focus:bg-white'}`}
                         />
                         
@@ -1221,7 +1868,8 @@ const POSPage = () => {
                                     filteredCustomers.map((customer, index) => (
                                         <div
                                             key={customer.id}
-                                            onClick={() => {
+                                            onMouseDown={(e) => {
+                                                e.preventDefault();
                                                 handleCustomerSelect(customer);
                                                 setShowCustomerDropdown(false);
                                                 setCustomerSearchQuery('');
@@ -1250,7 +1898,8 @@ const POSPage = () => {
                                 
                                 {/* Add New Customer Option */}
                                 <div
-                                    onClick={() => {
+                                    onMouseDown={(e) => {
+                                        e.preventDefault();
                                         setNewCustomer({ 
                                             name: customerSearchQuery, 
                                             phone: '', 
@@ -1258,9 +1907,10 @@ const POSPage = () => {
                                         });
                                         setIsQuickAddMode(true);
                                         setShowCustomerDropdown(false);
-                                        // Focus phone input if name was pre-filled
                                         if (customerSearchQuery) {
                                             setTimeout(() => phoneInputRef.current?.focus(), 100);
+                                        } else {
+                                            setTimeout(() => newCustomerNameInputRef.current?.focus(), 100);
                                         }
                                     }}
                                     className={`flex items-center gap-3 p-3 cursor-pointer transition-all border-t ${isDarkMode ? 'border-white/10 hover:bg-emerald-500/10' : 'border-slate-100 hover:bg-emerald-50'} ${filteredCustomers.length === 0 ? 'rounded-t-2xl' : ''} rounded-b-2xl`}
@@ -1270,8 +1920,8 @@ const POSPage = () => {
                                     </div>
                                     <div className="flex-1">
                                         <p className={`text-sm font-bold ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>Add New Customer</p>
-                                        <p className={`text-xs ${isDarkMode ? 'text-slate-500' : 'text-slate-500'}`}>
-                                            {customerSearchQuery ? `Create "${customerSearchQuery}" as new customer` : 'Click to add new customer'}
+                                        <p className={`text-xs ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
+                                            {customerSearchQuery ? `Create "${customerSearchQuery}"` : 'Create new customer'}
                                         </p>
                                     </div>
                                 </div>
@@ -1279,65 +1929,165 @@ const POSPage = () => {
                         )}
                     </div>
 
+                    {/* Quick Add / Walk-In Buttons */}
                     <button
                         onClick={() => setIsQuickAddMode(!isQuickAddMode)}
-                        className={`w-full py-4 rounded-xl border-2 border-dashed flex items-center justify-center gap-3 font-black text-[10px] uppercase tracking-[0.2em] transition-all ${isQuickAddMode ? 'bg-rose-500/10 border-rose-500/20 text-rose-500' : 'bg-indigo-500/5 border-indigo-500/20 text-indigo-500 hover:bg-indigo-500/10'}`}
+                        className={`w-full py-2.5 rounded-lg border-2 border-dashed flex items-center justify-center gap-2 font-black text-[9px] uppercase tracking-wider transition-all ${isQuickAddMode ? 'bg-rose-500/10 border-rose-500/20 text-rose-500' : 'bg-indigo-500/5 border-indigo-500/20 text-indigo-500 hover:bg-indigo-500/10'}`}
                     >
-                        {isQuickAddMode ? <X size={16} /> : <UserPlus size={16} />}
+                        {isQuickAddMode ? <X size={14} /> : <UserPlus size={14} />}
                         {isQuickAddMode ? 'Cancel' : 'Quick Add Customer'}
                     </button>
 
+                    <button
+                        onClick={() => createWalkInMutation.mutate()}
+                        disabled={createWalkInMutation.isPending}
+                        className={`w-full py-2.5 rounded-lg border-2 border-dashed flex items-center justify-center gap-2 font-black text-[9px] uppercase tracking-wider transition-all ${isDarkMode ? 'bg-amber-500/5 border-amber-500/20 text-amber-500 hover:bg-amber-500/10' : 'bg-amber-50 border-amber-200 text-amber-600 hover:bg-amber-100'}`}
+                    >
+                        {createWalkInMutation.isPending ? <CircularProgress size={14} /> : <Users size={14} />}
+                        Quick Walk-In
+                    </button>
+
+                    {/* Quick Add Form */}
                     {isQuickAddMode && (
-                        <form onSubmit={handleQuickAddCustomer} className={`p-4 rounded-2xl space-y-4 border animate-in slide-in-from-top-4 duration-300 ${isDarkMode ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-100'}`}>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1.5">
+                        <form onSubmit={handleQuickAddCustomer} className={`p-3 rounded-xl space-y-3 border animate-in slide-in-from-top-4 duration-300 ${isDarkMode ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-100'}`}>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1">
                                     <label className="text-[8px] font-black uppercase tracking-widest opacity-40 ml-1">Full Name</label>
                                     <input 
+                                        ref={newCustomerNameInputRef}
                                         autoFocus
                                         value={newCustomer.name}
                                         onChange={(e) => setNewCustomer({...newCustomer, name: e.target.value})}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                phoneInputRef.current?.focus();
+                                            }
+                                        }}
                                         placeholder="Enter name"
-                                        className={`w-full px-4 py-2.5 rounded-lg text-xs font-bold outline-none border ${isDarkMode ? 'bg-black/20 border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                                        className={`w-full px-3 py-2 rounded-lg text-xs font-bold outline-none border ${isDarkMode ? 'bg-black/20 border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
                                     />
                                 </div>
-                                <div className="space-y-1.5">
-                                    <label className={`block text-[9px] font-black uppercase tracking-widest mb-2 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Phone</label>
+                                <div className="space-y-1">
+                                    <label className={`block text-[8px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Phone</label>
                                     <input 
                                         ref={phoneInputRef}
                                         value={newCustomer.phone}
                                         onChange={(e) => setNewCustomer({...newCustomer, phone: e.target.value})}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleQuickAddCustomer(e);
+                                            }
+                                        }}
                                         placeholder="07XXXXXXXX"
-                                        className={`w-full px-4 py-2.5 rounded-lg text-xs font-bold outline-none border ${isDarkMode ? 'bg-black/20 border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
+                                        className={`w-full px-3 py-2 rounded-lg text-xs font-bold outline-none border ${isDarkMode ? 'bg-black/20 border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
                                     />
                                 </div>
                             </div>
                             <button 
                                 type="submit"
                                 disabled={createCustomerMutation.isPending}
-                                className="w-full bg-indigo-600 text-white py-3 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-500 transition-all flex items-center justify-center gap-2"
+                                className="w-full bg-indigo-600 text-white py-2.5 rounded-lg font-black text-[9px] uppercase tracking-wider hover:bg-indigo-500 transition-all flex items-center justify-center gap-2"
                             >
-                                {createCustomerMutation.isPending ? <CircularProgress size={16} color="inherit" /> : <><Plus size={16} /> Create & Select</>}
+                                {createCustomerMutation.isPending ? <CircularProgress size={14} color="inherit" /> : <><Plus size={14} /> Create & Select</>}
                             </button>
                         </form>
                     )}
 
-                    <div className="space-y-2">
+                    {/* Existing Customers List */}
+                    <div className="space-y-1.5 max-h-[140px] overflow-y-auto custom-scrollbar pr-1">
                         {customers?.map(cust => (
                             <button 
                                 key={cust.id}
                                 onClick={() => handleCustomerSelect(cust)}
-                                className={`w-full p-4 rounded-xl text-left flex items-center justify-between transition-all ${selectedCustomer?.id === cust.id ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : (isDarkMode ? 'bg-white/5 hover:bg-white/10' : 'bg-slate-50 hover:bg-slate-100')}`}
+                                className={`w-full p-2.5 rounded-lg text-left flex items-center justify-between transition-all ${selectedCustomer?.id === cust.id ? 'bg-indigo-600 text-white shadow-md' : (isDarkMode ? 'bg-white/5 hover:bg-white/10' : 'bg-slate-50 hover:bg-slate-100')}`}
                             >
                                 <div>
-                                    <p className="font-black uppercase text-xs">{cust.name}</p>
-                                    <p className={`text-[9px] font-bold tracking-widest ${selectedCustomer?.id === cust.id ? 'text-indigo-100' : 'text-slate-500'}`}>{cust.phone}</p>
+                                    <p className="font-black uppercase text-[11px]">{cust.name}</p>
+                                    <p className={`text-[8px] font-bold tracking-wider ${selectedCustomer?.id === cust.id ? 'text-indigo-100' : 'text-slate-500'}`}>{cust.phone}</p>
                                 </div>
-                                {selectedCustomer?.id === cust.id && <Zap size={16} />}
+                                {selectedCustomer?.id === cust.id && <Zap size={12} />}
                             </button>
                         ))}
                     </div>
                 </div>
             </Modal>
+
+            {/* Shortcuts Help Modal */}
+            <Modal
+                isOpen={isShortcutsModalOpen}
+                onClose={() => setIsShortcutsModalOpen(false)}
+                title="Keyboard Shortcuts Guide"
+                dark={isDarkMode}
+            >
+                <div className="py-4 space-y-6">
+                    <p className={`text-xs font-bold leading-relaxed ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Use these keyboard shortcuts to navigate and complete actions quickly without touching the mouse.
+                    </p>
+
+                    <div className="space-y-4">
+                        <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-white/5 border-white/5' : 'bg-slate-50 border-slate-100'}`}>
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-indigo-500 mb-3">Global Commands</h4>
+                            <div className="space-y-2.5">
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Focus Product Search Bar</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>F1</kbd>
+                                </div>
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Open Customer Modal</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>F2</kbd>
+                                </div>
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Checkout (Complete Sale)</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>F12</kbd>
+                                </div>
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Close Popup / Dropdown</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>Esc</kbd>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-white/5 border-white/5' : 'bg-slate-50 border-slate-100'}`}>
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-indigo-500 mb-3">Product Search & Dropdown</h4>
+                            <div className="space-y-2.5">
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Navigate Dropdown Items</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>↓ / ↑</kbd>
+                                </div>
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Open Highlighted Product Detail</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>Enter</kbd>
+                                </div>
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Jump to Cart Customization (when search is empty)</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>Enter</kbd>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className={`p-4 rounded-2xl border ${isDarkMode ? 'bg-white/5 border-white/5' : 'bg-slate-50 border-slate-100'}`}>
+                            <h4 className="text-[10px] font-black uppercase tracking-widest text-indigo-500 mb-3">Form & Input Fields</h4>
+                            <div className="space-y-2.5">
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Move to Next Field (Quantity → Disc% → Disc Amount)</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>Enter</kbd>
+                                </div>
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Confirm Product Add (on final field)</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>Enter</kbd>
+                                </div>
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className={isDarkMode ? 'text-slate-300' : 'text-slate-700'}>Confirm Payment (on Cash Received)</span>
+                                    <kbd className={`px-2.5 py-1 rounded-lg border text-[10px] font-black font-mono shadow-sm ${isDarkMode ? 'bg-[#0c0d10] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-700'}`}>Enter</kbd>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </Modal>
+
 
         </div>
     );

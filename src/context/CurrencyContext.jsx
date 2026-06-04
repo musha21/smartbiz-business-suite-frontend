@@ -1,44 +1,38 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useAuth } from './AuthContext';
 
 const CurrencyContext = createContext();
 
 export const CurrencyProvider = ({ children }) => {
-    const [currency, setCurrency] = useState(() => localStorage.getItem('app_currency') || 'LKR');
-    const [rates, setRates] = useState({
-        LKR: 1,
-        USD: 0.0033, // Example rate
-        EUR: 0.0030
-    });
+    const { profile } = useAuth();
+    const [currency, setCurrency] = useState(() => localStorage.getItem('app_currency') || 'Rs.');
+
+    // Sync from business profile whenever it changes
+    useEffect(() => {
+        if (profile?.currency) {
+            setCurrency(profile.currency);
+            localStorage.setItem('app_currency', profile.currency);
+        }
+    }, [profile?.currency]);
 
     useEffect(() => {
         localStorage.setItem('app_currency', currency);
     }, [currency]);
 
-    const formatCurrency = (amount, targetCurrency = currency) => {
-        const value = currency === 'LKR' ? amount : amount * (rates[currency] || 1);
-        
-        const config = {
-            LKR: { locale: 'en-LK', symbol: 'Rs.' },
-            USD: { locale: 'en-US', symbol: '$' },
-            EUR: { locale: 'en-DE', symbol: '€' }
-        }[targetCurrency] || { locale: 'en-US', symbol: targetCurrency };
-
-        return `${config.symbol} ${Number(value).toLocaleString(config.locale, {
+    // Format an amount using the current currency symbol as prefix
+    const formatCurrency = (amount) => {
+        const num = Number(amount) || 0;
+        return `${currency} ${num.toLocaleString('en-US', {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2
         })}`;
     };
 
-    const convertValue = (amount, from = 'LKR', to = currency) => {
-        if (from === to) return amount;
-        // Logic: amount * (1 / rates[from]) * rates[to]
-        // But since our base is LKR:
-        if (from === 'LKR') return amount * rates[to];
-        return amount / rates[from];
-    };
+    // Return just the symbol
+    const currencySymbol = currency;
 
     return (
-        <CurrencyContext.Provider value={{ currency, setCurrency, formatCurrency, convertValue, rates }}>
+        <CurrencyContext.Provider value={{ currency, setCurrency, formatCurrency, currencySymbol }}>
             {children}
         </CurrencyContext.Provider>
     );

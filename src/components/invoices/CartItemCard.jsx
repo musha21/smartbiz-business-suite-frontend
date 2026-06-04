@@ -1,9 +1,10 @@
 import React from 'react';
 import { Minus, Plus, Trash2, Info } from 'lucide-react';
 import { useCartStore } from '../../store/useCartStore';
-import { formatLKR } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 
 const CartItemCard = ({ item }) => {
+    const { formatCurrency, currencySymbol } = useCurrency();
     const { updateQuantity, removeItem, updateDiscount } = useCartStore();
 
     const lineSubtotal = item.unitPrice * item.quantity;
@@ -22,7 +23,7 @@ const CartItemCard = ({ item }) => {
                         {item.name}
                     </h3>
                     <p className="text-sm text-slate-500 font-medium">
-                        Unit Price: {formatLKR(item.unitPrice)}
+                        Unit Price: {formatCurrency(item.unitPrice)}
                     </p>
                 </div>
                 <button
@@ -55,11 +56,11 @@ const CartItemCard = ({ item }) => {
                 <div className="text-right">
                     {hasDiscount && (
                         <p className="text-sm text-slate-400 line-through decoration-slate-300 dark:decoration-slate-700">
-                            {formatLKR(lineSubtotal)}
+                            {formatCurrency(lineSubtotal)}
                         </p>
                     )}
                     <p className={`text-xl font-black italic tracking-tight ${hasDiscount ? 'text-emerald-500' : 'text-indigo-600 dark:text-indigo-400'}`}>
-                        {formatLKR(finalPrice)}
+                        {formatCurrency(finalPrice)}
                     </p>
                 </div>
             </div>
@@ -82,7 +83,7 @@ const CartItemCard = ({ item }) => {
                     </div>
                     <div className="space-y-2">
                         <label className="text-[10px] font-black uppercase tracking-wider text-slate-400 ml-1">
-                            Discount (LKR)
+                            Discount ({currencySymbol})
                         </label>
                         <input
                             type="number"
@@ -102,7 +103,7 @@ const CartItemCard = ({ item }) => {
                                 <Info size={12} />
                             </div>
                             <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                                You saved: {formatLKR(totalSavings)}
+                                You saved: {formatCurrency(totalSavings)}
                             </span>
                         </div>
                         {item.discountPercentage > 0 && item.discountAmount > 0 && (

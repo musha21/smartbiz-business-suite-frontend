@@ -33,7 +33,8 @@ import Button from '../../components/ui/Button';
 import ConfirmArchiveDialog from '../../components/ui/ConfirmArchiveDialog';
 import InvoiceStatusBadge from '../../components/ui/InvoiceStatusBadge';
 import { useAuth } from '../../context/AuthContext';
-import { formatLKR, getLocalISOString } from '../../utils/formatters';
+import { getLocalISOString } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 import { Printer } from 'lucide-react';
 import CreatedAtText from '../../components/ui/CreatedAtText';
 import Input from '../../components/ui/Input';
@@ -44,6 +45,7 @@ import { convertToCSV, downloadCSV } from '../../utils/exportUtils';
 
 
 const InvoiceListPage = () => {
+    const { formatCurrency } = useCurrency();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { isDarkMode } = useTheme();
@@ -189,12 +191,29 @@ const InvoiceListPage = () => {
         {
             key: 'totalAmount',
             label: 'Total',
-            render: (val) => <span className={`font-black text-base italic tracking-tighter ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatLKR(val)}</span>
+            render: (val) => <span className={`font-black text-base italic tracking-tighter ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrency(val)}</span>
         },
         {
             key: 'status',
             label: 'Status',
-            render: (val) => <InvoiceStatusBadge status={val} />
+            render: (val, row) => (
+                <div className="flex items-center gap-2">
+                    <InvoiceStatusBadge status={val} />
+                    {val === 'UNPAID' && (
+                        <button
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedInvoice(row);
+                                handleToggleStatus('PAID');
+                            }}
+                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all border whitespace-nowrap ${isDarkMode ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20' : 'bg-emerald-50 border-emerald-100 text-emerald-600 hover:bg-emerald-100'}`}
+                        >
+                            <CheckCircle size={11} />
+                            Mark Paid
+                        </button>
+                    )}
+                </div>
+            )
         }
     ];
 

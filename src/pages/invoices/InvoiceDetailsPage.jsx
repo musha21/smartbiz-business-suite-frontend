@@ -34,10 +34,11 @@ import ArchivedBadge from '../../components/ui/ArchivedBadge';
 import InvoiceStatusBadge from '../../components/ui/InvoiceStatusBadge';
 import CreatedAtText from '../../components/ui/CreatedAtText';
 import { useAuth } from '../../context/AuthContext';
-import { formatLKR } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 import { toast } from 'react-toastify';
 
 const InvoiceDetailsPage = () => {
+    const { formatCurrency } = useCurrency();
     const { id: paramId } = useParams();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -286,10 +287,10 @@ const InvoiceDetailsPage = () => {
                                                 <span className={`text-xl font-black italic tracking-tighter ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>x{item.quantity}</span>
                                             </td>
                                             <td className={`py-6 px-8 text-right font-black text-xs italic ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                                                {formatLKR(item.unitPrice)}
+                                                {formatCurrency(item.unitPrice)}
                                             </td>
                                             <td className={`py-6 px-8 text-right font-black text-base italic tracking-tighter ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                                                {formatLKR(item.lineTotal)}
+                                                {formatCurrency(item.lineTotal)}
                                             </td>
                                         </tr>
                                     ))}
@@ -300,12 +301,12 @@ const InvoiceDetailsPage = () => {
                         <div className={`mt-12 flex flex-col items-end gap-4 relative z-10 border-t pt-10 ${isDarkMode ? 'border-white/5' : 'border-slate-100'}`}>
                             <div className={`flex justify-between w-64 font-black text-[10px] uppercase tracking-widest ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>
                                 <span>Subtotal</span>
-                                <span className={`italic ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatLKR(invoice.totalAmount)}</span>
+                                <span className={`italic ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrency(invoice.totalAmount)}</span>
                             </div>
                             <div className={`flex justify-between w-64 pt-6 mt-2 border-t ${isDarkMode ? 'border-white/5' : 'border-slate-100'}`}>
                                 <span className={`text-lg font-black italic uppercase tracking-tighter ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>Grand Total</span>
                                 <span className="text-3xl font-black text-indigo-400 italic tracking-tighter whitespace-nowrap">
-                                    {formatLKR(invoice.totalAmount)}
+                                    {formatCurrency(invoice.totalAmount)}
                                 </span>
                             </div>
                         </div>

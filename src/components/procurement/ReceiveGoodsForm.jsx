@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Calendar, Package, ClipboardList } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 import Button from '../ui/Button';
 
 // Validation schema
@@ -18,12 +19,13 @@ const receiveGoodsSchema = z.object({
  * @param {boolean} isSubmitting - Loading state
  * @param {Function} onCancel - Cancel callback
  */
-const ReceiveGoodsForm = ({ 
-    purchaseOrder, 
-    onSubmit, 
+const ReceiveGoodsForm = ({
+    purchaseOrder,
+    onSubmit,
     isSubmitting = false,
-    onCancel 
+    onCancel
 }) => {
+    const { isDarkMode } = useTheme();
     const [receivedItems, setReceivedItems] = useState(() => {
         // Initialize with line items, setting received quantity to 0
         return (purchaseOrder?.lineItems || []).map(item => ({
@@ -98,12 +100,12 @@ const ReceiveGoodsForm = ({
     return (
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
             {/* PO Summary */}
-            <div className="bg-gray-50 rounded-lg p-4">
+            <div className={`rounded-lg p-4 ${isDarkMode ? 'bg-white/5' : 'bg-gray-50'}`}>
                 <div className="flex items-center justify-between mb-2">
-                    <h4 className="font-medium text-gray-900">{purchaseOrder?.poNumber}</h4>
-                    <span className="text-sm text-gray-500">{purchaseOrder?.supplierName}</span>
+                    <h4 className={`font-medium ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{purchaseOrder?.poNumber}</h4>
+                    <span className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>{purchaseOrder?.supplierName}</span>
                 </div>
-                <div className="text-sm text-gray-600">
+                <div className={`text-sm ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>
                     <span className="font-medium">{totalReceiving}</span> of{' '}
                     <span className="font-medium">{totalOrdered}</span> items being received
                 </div>
@@ -111,30 +113,30 @@ const ReceiveGoodsForm = ({
 
             {/* Line Items */}
             <div>
-                <label className="block text-sm font-medium text-gray-700 mb-3">
+                <label className={`block text-sm font-medium mb-3 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
                     Items to Receive
                 </label>
-                <div className="border border-gray-200 rounded-lg overflow-hidden">
+                <div className={`rounded-lg overflow-hidden ${isDarkMode ? 'border border-white/10' : 'border border-gray-200'}`}>
                     <table className="w-full text-sm">
-                        <thead className="bg-gray-50 border-b border-gray-200">
+                        <thead className={`${isDarkMode ? 'bg-white/5 border-b border-white/10' : 'bg-gray-50 border-b border-gray-200'}`}>
                             <tr>
-                                <th className="px-4 py-3 text-left font-medium text-gray-700">Product</th>
-                                <th className="px-4 py-3 text-center font-medium text-gray-700 w-20">Ordered</th>
-                                <th className="px-4 py-3 text-center font-medium text-gray-700 w-20">Already Rec'd</th>
-                                <th className="px-4 py-3 text-center font-medium text-gray-700 w-24">Now Receiving</th>
-                                <th className="px-4 py-3 text-left font-medium text-gray-700 w-40">Batch #</th>
+                                <th className={`px-4 py-3 text-left font-medium ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>Product</th>
+                                <th className={`px-4 py-3 text-center font-medium w-20 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>Ordered</th>
+                                <th className={`px-4 py-3 text-center font-medium w-20 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>Already Rec'd</th>
+                                <th className={`px-4 py-3 text-center font-medium w-24 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>Now Receiving</th>
+                                <th className={`px-4 py-3 text-left font-medium w-40 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>Batch #</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100">
+                        <tbody className={`${isDarkMode ? 'divide-y divide-white/5' : 'divide-y divide-gray-100'}`}>
                             {receivedItems.map((item, index) => (
-                                <tr key={item.lineItemId} className="hover:bg-gray-50">
+                                <tr key={item.lineItemId} className={isDarkMode ? 'hover:bg-white/5' : 'hover:bg-gray-50'}>
                                     <td className="px-4 py-3">
-                                        <div className="font-medium text-gray-900">{item.productName}</div>
+                                        <div className={`font-medium ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{item.productName}</div>
                                     </td>
-                                    <td className="px-4 py-3 text-center text-gray-700">
+                                    <td className={`px-4 py-3 text-center ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
                                         {item.quantityOrdered}
                                     </td>
-                                    <td className="px-4 py-3 text-center text-gray-700">
+                                    <td className={`px-4 py-3 text-center ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
                                         {item.quantityAlreadyReceived}
                                     </td>
                                     <td className="px-4 py-3">
@@ -144,7 +146,7 @@ const ReceiveGoodsForm = ({
                                             max={item.quantityOrdered - item.quantityAlreadyReceived}
                                             value={item.quantityReceiving}
                                             onChange={(e) => handleQuantityChange(index, e.target.value)}
-                                            className="w-full px-2 py-1 border border-gray-300 rounded text-center focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                            className={`w-full px-2 py-1 rounded text-center focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${isDarkMode ? 'bg-white/5 border border-white/10 text-white' : 'border border-gray-300'}`}
                                         />
                                     </td>
                                     <td className="px-4 py-3">
@@ -153,7 +155,7 @@ const ReceiveGoodsForm = ({
                                             value={item.batchNumber}
                                             onChange={(e) => handleBatchChange(index, e.target.value)}
                                             placeholder={generateBatchNumber()}
-                                            className="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                            className={`w-full px-2 py-1 rounded text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${isDarkMode ? 'bg-white/5 border border-white/10 text-white placeholder-gray-500' : 'border border-gray-300'}`}
                                         />
                                     </td>
                                 </tr>
@@ -161,7 +163,7 @@ const ReceiveGoodsForm = ({
                         </tbody>
                     </table>
                 </div>
-                <p className="mt-2 text-xs text-gray-500">
+                <p className={`mt-2 text-xs ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
                     Leave "Now Receiving" blank or 0 for items not being received in this batch.
                     Batch number will auto-generate if left empty.
                 </p>
@@ -170,16 +172,16 @@ const ReceiveGoodsForm = ({
             {/* Delivery Date */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className={`block text-sm font-medium mb-1 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
                         Actual Delivery Date <span className="text-red-500">*</span>
                     </label>
                     <div className="relative">
-                        <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Calendar className={`absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`} />
                         <input
                             type="date"
                             {...register('actualDeliveryDate')}
                             max={today}
-                            className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                            className={`w-full pl-10 pr-3 py-2 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${isDarkMode ? 'bg-white/5 border border-white/10 text-white' : 'border border-gray-300'}`}
                         />
                     </div>
                     {errors.actualDeliveryDate && (
@@ -190,34 +192,34 @@ const ReceiveGoodsForm = ({
 
             {/* Notes */}
             <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className={`block text-sm font-medium mb-1 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>
                     Notes / Discrepancies
                 </label>
                 <div className="relative">
-                    <ClipboardList className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
+                    <ClipboardList className={`absolute left-3 top-3 w-4 h-4 ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`} />
                     <textarea
                         {...register('notes')}
                         rows={3}
                         placeholder="Note any discrepancies, damages, or other issues..."
-                        className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
+                        className={`w-full pl-10 pr-3 py-2 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none ${isDarkMode ? 'bg-white/5 border border-white/10 text-white placeholder-gray-500' : 'border border-gray-300'}`}
                     />
                 </div>
             </div>
 
             {/* Summary */}
-            <div className="bg-blue-50 border border-blue-100 rounded-lg p-4">
-                <div className="flex items-center gap-2 text-blue-900">
+            <div className={`rounded-lg p-4 ${isDarkMode ? 'bg-blue-500/10 border border-blue-500/20' : 'bg-blue-50 border border-blue-100'}`}>
+                <div className={`flex items-center gap-2 ${isDarkMode ? 'text-blue-400' : 'text-blue-900'}`}>
                     <Package className="w-5 h-5" />
                     <span className="font-medium">Receiving Summary</span>
                 </div>
-                <div className="mt-2 text-sm text-blue-800">
+                <div className={`mt-2 text-sm ${isDarkMode ? 'text-blue-300' : 'text-blue-800'}`}>
                     <p>Total items being received: <span className="font-bold">{totalReceiving}</span></p>
                     <p>This will update your inventory stock levels immediately.</p>
                 </div>
             </div>
 
             {/* Actions */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200">
+            <div className={`flex items-center justify-end gap-3 pt-4 border-t ${isDarkMode ? 'border-white/10' : 'border-gray-200'}`}>
                 <Button 
                     type="button" 
                     variant="secondary" 

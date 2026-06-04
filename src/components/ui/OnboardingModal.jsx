@@ -9,46 +9,117 @@ import {
     Package,
     Users,
     FileText,
-    TrendingUp
+    Truck,
+    BarChart3,
+    Building2,
+    HelpCircle,
+    X
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 
-const OnboardingModal = () => {
+export const STORAGE_KEY = 'smartbiz_onboarding_seen';
+
+const OnboardingModal = ({ forceShow = false, onCloseCallback }) => {
     const { isDarkMode } = useTheme();
     const [isOpen, setIsOpen] = useState(false);
     const [currentStep, setCurrentStep] = useState(0);
 
     useEffect(() => {
-        const hasSeenOnboarding = localStorage.getItem('hasSeenOnboarding');
+        if (forceShow) {
+            setIsOpen(true);
+            return;
+        }
+        const hasSeenOnboarding = localStorage.getItem(STORAGE_KEY);
         if (!hasSeenOnboarding) {
             setIsOpen(true);
         }
-    }, []);
+    }, [forceShow]);
 
     const steps = [
         {
-            title: "Welcome to SmartBiz",
-            description: "Your all-in-one platform to manage business operations, inventory, and finances with AI-driven insights.",
-            icon: Sparkles,
-            color: "indigo"
+            title: "Welcome to SmartBiz!",
+            description: "Your complete business management platform. Let's get you started with the essentials.",
+            icon: Building2,
+            color: "indigo",
+            bullets: [
+                "Manage products and inventory",
+                "Create purchase orders from suppliers", 
+                "Generate invoices for customers",
+                "Track sales, expenses & profits",
+                "All in one place!"
+            ]
         },
         {
-            title: "Manage Inventory",
-            description: "Track stock levels, manage batches, and get low-stock alerts before you run out.",
+            title: "First Steps",
+            description: "Get started with these essential setup tasks:",
+            icon: Check,
+            color: "emerald",
+            bullets: [
+                "Complete your business profile",
+                "Add your first products",
+                "Create supplier records",
+                "Default: Currency = Rs, Invoice Prefix = INV-"
+            ]
+        },
+        {
+            title: "Products & Inventory",
+            description: "Manage your product catalog and stock levels:",
             icon: Package,
-            color: "rose"
+            color: "blue",
+            bullets: [
+                "Add products with SKU, price & unit cost",
+                "Track stock levels automatically",
+                "Get low stock alerts",
+                "View product sales history"
+            ]
         },
         {
-            title: "CRM & Customers",
-            description: "Keep track of your customers and suppliers. Build relationships and track transaction history.",
-            icon: Users,
-            color: "emerald"
+            title: "Purchase Orders",
+            description: "Order from suppliers and receive goods:",
+            icon: Truck,
+            color: "amber",
+            bullets: [
+                "Create purchase orders for suppliers",
+                "Track order status (Draft → Sent → Received)",
+                "Receive goods to update inventory",
+                "Unit costs auto-update for COGS"
+            ]
         },
         {
-            title: "Smart Invoicing",
-            description: "Generate professional invoices in seconds and track payment statuses effortlessly.",
+            title: "Sales & Invoices",
+            description: "Create and manage customer invoices:",
             icon: FileText,
-            color: "amber"
+            color: "violet",
+            bullets: [
+                "Create professional invoices",
+                "Auto-numbering with INV- prefix",
+                "Track payment status (Paid/Unpaid)",
+                "Send invoices via email or print"
+            ]
+        },
+        {
+            title: "Reports & Insights",
+            description: "Monitor your business performance:",
+            icon: BarChart3,
+            color: "rose",
+            bullets: [
+                "Sales Report - Track revenue by period",
+                "Expense Report - Monitor spending",
+                "Profit/Loss - True COGS calculation",
+                "Analytics Dashboard - Key metrics"
+            ]
+        },
+        {
+            title: "You're All Set!",
+            description: "You're ready to start managing your business effectively.",
+            icon: Sparkles,
+            color: "indigo",
+            bullets: [
+                "Need help? Click the Help button anytime",
+                "Check Reports for business insights",
+                "Create Purchase Orders to stock up",
+                "Start creating Invoices for customers"
+            ]
         }
     ];
 
@@ -68,7 +139,11 @@ const OnboardingModal = () => {
 
     const handleClose = () => {
         setIsOpen(false);
-        localStorage.setItem('hasSeenOnboarding', 'true');
+        if (!forceShow) {
+            localStorage.setItem(STORAGE_KEY, 'true');
+        }
+        setCurrentStep(0);
+        if (onCloseCallback) onCloseCallback();
     };
 
     const activeStep = steps[currentStep];
@@ -126,19 +201,59 @@ const OnboardingModal = () => {
                     </p>
                 </div>
 
-                <div className={`p-6 rounded-3xl border ${isDarkMode ? 'bg-white/[0.02] border-white/5' : 'bg-slate-50 border-slate-100'}`}>
-                    <div className="flex items-center gap-4 text-left">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isDarkMode ? 'bg-indigo-500/10 text-indigo-400' : 'bg-indigo-50 text-indigo-600'}`}>
-                            <Check size={18} />
-                        </div>
-                        <p className={`text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                            Pro Tip: You can toggle Dark Mode anytime from the top navigation bar.
-                        </p>
+                {/* Bullet points */}
+                {activeStep.bullets && (
+                    <div className={`p-5 rounded-2xl border ${isDarkMode ? 'bg-white/[0.02] border-white/5' : 'bg-slate-50 border-slate-100'}`}>
+                        <ul className="space-y-2 text-left">
+                            {activeStep.bullets.map((bullet, idx) => (
+                                <li key={idx} className="flex items-start gap-3">
+                                    <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${isDarkMode ? `bg-${activeStep.color}-500/20 text-${activeStep.color}-400` : `bg-${activeStep.color}-100 text-${activeStep.color}-600`}`}>
+                                        <Check size={12} />
+                                    </div>
+                                    <span className={`text-xs ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                                        {bullet}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
-                </div>
+                )}
             </div>
         </Modal>
     );
 };
 
 export default OnboardingModal;
+
+// Hook to check if onboarding should show
+export const useShouldShowOnboarding = () => {
+    const [shouldShow, setShouldShow] = useState(false);
+    const [isReady, setIsReady] = useState(false);
+
+    useEffect(() => {
+        const hasSeen = localStorage.getItem(STORAGE_KEY);
+        setShouldShow(!hasSeen);
+        setIsReady(true);
+    }, []);
+
+    return { shouldShow, isReady, STORAGE_KEY };
+};
+
+// Help button component to reopen onboarding
+export const OnboardingHelpButton = ({ onClick, className = '' }) => {
+    const { isDarkMode } = useTheme();
+
+    return (
+        <button
+            onClick={onClick}
+            className={`flex items-center gap-2 px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                isDarkMode 
+                    ? 'bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20' 
+                    : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'
+            } ${className}`}
+        >
+            <HelpCircle size={14} />
+            Help
+        </button>
+    );
+};

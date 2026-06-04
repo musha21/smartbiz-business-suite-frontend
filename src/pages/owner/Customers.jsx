@@ -27,6 +27,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useErpKeyboardForm } from '../../hooks/useErpKeyboardForm';
 import { customerService } from '../../api';
+import { useCurrency } from '../../context/CurrencyContext';
 
 // UI Components
 import Modal from '../../components/ui/Modal';
@@ -40,6 +41,7 @@ import Badge from '../../components/ui/Badge';
 const Customers = () => {
     const { isDarkMode } = useTheme();
     const { user } = useAuth();
+    const { formatCurrency } = useCurrency();
     const isAdminOrOwner = user?.role === 'ADMIN' || user?.role === 'OWNER';
     const queryClient = useQueryClient();
     const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -283,6 +285,15 @@ const Customers = () => {
                         {row.address || '—'}
                     </div>
                 </div>
+            )
+        },
+        {
+            key: 'creditBalance',
+            label: 'Credit Balance',
+            render: (_, row) => (
+                <span className={`font-black italic text-xs ${row.creditBalance > 0 ? 'text-amber-500' : (isDarkMode ? 'text-slate-600' : 'text-slate-400')}`}>
+                    {formatCurrency(row.creditBalance || 0)}
+                </span>
             )
         },
         {

@@ -33,9 +33,8 @@ import { dashboardService, subscriptionService } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { CircularProgress } from '@mui/material';
-import { formatLKR } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 import OnboardingModal from '../../components/ui/OnboardingModal';
-import ReorderAlertWidget from '../../components/procurement/ReorderAlertWidget';
 import { predictNextValue, predictStockExhaustion } from '../../utils/aiUtils';
 
 
@@ -47,6 +46,7 @@ const formatGrowth = (value, suffix = 'Today') => {
 };
 
 const OwnerDashboard = () => {
+    const { formatCurrency } = useCurrency();
     const navigate = useNavigate();
     const { user, profile, completionPercentage } = useAuth();
     const { isDarkMode } = useTheme();
@@ -323,21 +323,21 @@ const OwnerDashboard = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 <StatCard
                     title="Today's Revenue"
-                    value={formatLKR(data?.todayRevenue ?? 0)}
+                    value={formatCurrency(data?.todayRevenue ?? 0)}
                     icon={TrendingUp}
                     color="indigo"
                     trend={formatGrowth(data?.todayGrowthPercent)}
                 />
                 <StatCard
                     title="Today's Expenses"
-                    value={formatLKR(data?.todayExpenses ?? 0)}
+                    value={formatCurrency(data?.todayExpenses ?? 0)}
                     icon={TrendingDown}
                     color="rose"
                     trend={formatGrowth(data?.todayExpenseChangePercent)}
                 />
                 <StatCard
                     title="Net Profit"
-                    value={formatLKR(data?.todayProfit ?? 0)}
+                    value={formatCurrency(data?.todayProfit ?? 0)}
                     icon={DollarSign}
                     color="emerald"
                     trend={data?.profitStatus || 'N/A'}
@@ -358,7 +358,7 @@ const OwnerDashboard = () => {
                                 <span className="w-2 h-2 rounded-full bg-indigo-500" />
                                 <span className={`text-[10px] font-bold uppercase tracking-widest ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Total Revenue</span>
                             </div>
-                            <h3 className={`text-2xl font-black ${isDarkMode ? 'text-white' : 'text-indigo-600'}`}>{formatLKR(data?.monthRevenue || 0)}</h3>
+                            <h3 className={`text-2xl font-black ${isDarkMode ? 'text-white' : 'text-indigo-600'}`}>{formatCurrency(data?.monthRevenue || 0)}</h3>
                         </div>
                     </div>
 
@@ -401,7 +401,6 @@ const OwnerDashboard = () => {
                                     fillOpacity={1}
                                     fill="url(#colorRevenue)"
                                     animationDuration={1500}
-                                    strokeDasharray={(entry) => entry.isForecast ? "5 5" : "0"}
                                 />
                             </AreaChart>
                         </ResponsiveContainer>
@@ -424,7 +423,7 @@ const OwnerDashboard = () => {
 
                         <div className="bg-white/10 backdrop-blur-md rounded-2xl p-6 border border-white/10 relative z-10">
                             <p className="text-[9px] font-black text-indigo-300 uppercase tracking-widest mb-1.5">Forecasted Revenue</p>
-                            <p className="text-3xl font-black text-white">{formatLKR(predictedRevenue)}</p>
+                            <p className="text-3xl font-black text-white">{formatCurrency(predictedRevenue)}</p>
                         </div>
 
                         <button
@@ -459,9 +458,6 @@ const OwnerDashboard = () => {
                     </div>
                 </div>
             </div>
-
-            {/* Reorder Alerts Widget */}
-            <ReorderAlertWidget />
 
             {/* Bottom Section */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -523,7 +519,7 @@ const OwnerDashboard = () => {
                                 <DollarSign size={16} className="text-emerald-500" />
                                 <span className={`text-[10px] font-black uppercase tracking-widest ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>Monthly Revenue</span>
                             </div>
-                            <span className={`text-lg font-black italic ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>{formatLKR(data?.monthRevenue ?? 0)}</span>
+                            <span className={`text-lg font-black italic ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>{formatCurrency(data?.monthRevenue ?? 0)}</span>
                         </div>
                     </div>
                 </div>

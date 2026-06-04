@@ -1,6 +1,7 @@
 export * from './auth.service';
 export * from './product.service';
 export * from './customer.service';
+export * from './walkin.service';
 export * from './business.service';
 export * from './supplier.service';
 export * from './category.service';

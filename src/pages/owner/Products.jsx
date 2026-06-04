@@ -34,7 +34,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useErpKeyboardForm } from '../../hooks/useErpKeyboardForm';
 import { productService, categoryService, supplierService } from '../../api';
-import { formatLKR } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 
 // UI Components
 import Modal from '../../components/ui/Modal';
@@ -49,7 +49,8 @@ const productSchema = z.object({
     price: z.preprocess((val) => Number(val), z.number().positive('Price must be greater than 0')),
     lowStockLimit: z.preprocess((val) => Number(val), z.number().min(0, 'Limit cannot be negative')),
     categoryId: z.string().min(1, 'Category is required'),
-    supplierId: z.string().optional()
+    supplierId: z.string().optional(),
+    unitOfMeasure: z.string().optional()
 });
 
 const categorySchema = z.object({
@@ -57,6 +58,7 @@ const categorySchema = z.object({
 });
 
 const Products = () => {
+    const { formatCurrency } = useCurrency();
     const queryClient = useQueryClient();
     const { isDarkMode } = useTheme();
     const [anchorEl, setAnchorEl] = useState(null);
@@ -284,7 +286,7 @@ const Products = () => {
         {
             key: 'price',
             label: 'Price',
-            render: (val) => <span className={`font-bold text-sm tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatLKR(val)}</span>
+            render: (val) => <span className={`font-bold text-sm tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrency(val)}</span>
         },
         {
             key: 'availableStock',
@@ -294,7 +296,7 @@ const Products = () => {
                 return (
                     <div className="flex flex-col items-start gap-1.5">
                         <div className="flex items-center gap-2">
-                            <span className={`text-xs font-black uppercase tracking-widest ${isLowStock ? 'text-rose-500' : 'text-emerald-500'}`}>{val} units</span>
+                            <span className={`text-xs font-black uppercase tracking-widest ${isLowStock ? 'text-rose-500' : 'text-emerald-500'}`}>{val} {row.unitOfMeasure || 'pcs'}</span>
                             <div className={`w-1.5 h-1.5 rounded-full ${isLowStock ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.5)]' : 'bg-emerald-500'}`} />
                         </div>
                         {isLowStock && viewMode === 'active' && (
@@ -544,7 +546,7 @@ const Products = () => {
                             />
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             <Input
                                 dark={isDarkMode}
                                 label="Low Stock Limit"
@@ -553,6 +555,42 @@ const Products = () => {
                                 error={errors.lowStockLimit?.message}
                                 placeholder="10"
                             />
+
+                            <div className="space-y-3">
+                                <label className={`text-[10px] font-black uppercase tracking-[0.2em] ml-2 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Unit of Measure</label>
+                                <div className="relative">
+                                    <select
+                                        {...register('unitOfMeasure')}
+                                        className={`w-full h-14 px-6 border rounded-2xl text-sm font-bold outline-none appearance-none cursor-pointer focus:ring-2 focus:ring-sky-300/50 focus:border-sky-400 focus:shadow-[0_0_0_6px_rgba(56,189,248,0.18)] ${isDarkMode ? 'bg-white/5 border-white/5 text-white focus:bg-white/[0.08]' : 'bg-slate-50 border-slate-100 text-slate-900 focus:bg-slate-100/50'}`}
+                                    >
+                                        <optgroup label="Count" className={isDarkMode ? 'bg-[#15161c] text-slate-400' : 'bg-white text-slate-500'}>
+                                            <option value="pcs" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Pieces (pcs)</option>
+                                            <option value="box" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Box</option>
+                                            <option value="dozen" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Dozen</option>
+                                            <option value="pack" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Pack</option>
+                                        </optgroup>
+                                        <optgroup label="Weight" className={isDarkMode ? 'bg-[#15161c] text-slate-400' : 'bg-white text-slate-500'}>
+                                            <option value="kg" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Kilogram (kg)</option>
+                                            <option value="g" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Gram (g)</option>
+                                            <option value="lb" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Pound (lb)</option>
+                                            <option value="oz" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Ounce (oz)</option>
+                                        </optgroup>
+                                        <optgroup label="Liquid" className={isDarkMode ? 'bg-[#15161c] text-slate-400' : 'bg-white text-slate-500'}>
+                                            <option value="liter" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Liter</option>
+                                            <option value="ml" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Milliliter (ml)</option>
+                                            <option value="gallon" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Gallon</option>
+                                            <option value="bottle" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Bottle</option>
+                                        </optgroup>
+                                        <optgroup label="Length" className={isDarkMode ? 'bg-[#15161c] text-slate-400' : 'bg-white text-slate-500'}>
+                                            <option value="meter" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Meter</option>
+                                            <option value="cm" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Centimeter (cm)</option>
+                                            <option value="inch" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Inch</option>
+                                            <option value="ft" className={isDarkMode ? 'bg-[#15161c] text-white' : 'bg-white text-slate-900'}>Foot (ft)</option>
+                                        </optgroup>
+                                    </select>
+                                    <ChevronDown className={`absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`} size={16} />
+                                </div>
+                            </div>
 
                             <div className="space-y-3">
                                 <label className={`text-[10px] font-black uppercase tracking-[0.2em] ml-2 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Supplier</label>

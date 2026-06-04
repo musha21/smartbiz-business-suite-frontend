@@ -46,13 +46,15 @@ export const procurementService = {
         }
         // Use main endpoint for all POs (returns Spring Page object)
         const response = await api.get('/purchase-orders', { params });
-        // Convert Spring Page format to consistent format
+        // Handle both VIA_DTO shape ({ content, page: { totalElements, ... } })
+        // and legacy shape ({ content, totalElements, ... })
+        const pageInfo = response.data.page || response.data;
         return {
-            data: response.data.content || [],  // Spring Page has .content
-            totalElements: response.data.totalElements || 0,
-            totalPages: response.data.totalPages || 0,
-            size: response.data.size || 0,
-            number: response.data.number || 0
+            data: response.data.content || [],
+            totalElements: pageInfo.totalElements || 0,
+            totalPages: pageInfo.totalPages || 0,
+            size: pageInfo.size || 0,
+            number: pageInfo.number || 0
         };
     },
 
@@ -69,6 +71,28 @@ export const procurementService = {
      */
     async createPurchaseOrder(data) {
         const response = await api.post('/purchase-orders', {
+            ...data,
+            allowUnlinkedSupplier: true
+        });
+        return response.data;
+    },
+
+    /**
+     * Record a direct purchase (receipt without prior PO)
+     */
+    async createDirectPurchase(data) {
+        const response = await api.post('/purchase-orders/direct', {
+            ...data,
+            allowUnlinkedSupplier: true
+        });
+        return response.data;
+    },
+
+    /**
+     * Update a draft purchase order
+     */
+    async updatePurchaseOrder(id, data) {
+        const response = await api.put(`/purchase-orders/${id}`, {
             ...data,
             allowUnlinkedSupplier: true
         });
@@ -114,51 +138,6 @@ export const procurementService = {
      */
     async getPurchaseOrdersByStatus(status) {
         const response = await api.get(`/purchase-orders/by-status/${status}`);
-        return response.data;
-    },
-
-    // ============== REORDER ALERTS ==============
-
-    /**
-     * Get all active reorder alerts
-     */
-    async getReorderAlerts() {
-        const response = await api.get('/reorder-alerts/active');
-        return response.data;
-    },
-
-    /**
-     * Get count of active alerts (for badge)
-     */
-    async getAlertCount() {
-        const response = await api.get('/reorder-alerts/count');
-        return response.data;
-    },
-
-    /**
-     * Dismiss an alert
-     */
-    async dismissAlert(id) {
-        const response = await api.put(`/reorder-alerts/${id}/dismiss`);
-        return response.data;
-    },
-
-    /**
-     * Create a purchase order from an alert
-     */
-    async createPOFromAlert(id, supplierId) {
-        const params = new URLSearchParams();
-        if (supplierId) params.append('supplierId', supplierId);
-        params.append('allowUnlinkedSupplier', 'true');
-        const response = await api.post(`/reorder-alerts/${id}/create-po?${params.toString()}`);
-        return response.data;
-    },
-
-    /**
-     * Trigger manual alert check/generation
-     */
-    async checkAlerts() {
-        const response = await api.post('/reorder-alerts/check');
         return response.data;
     },
 

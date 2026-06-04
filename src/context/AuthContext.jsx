@@ -37,9 +37,20 @@ export const AuthProvider = ({ children }) => {
                 const newToken = response.data.token;
                 setToken(newToken);
 
-                const storedUser = localStorage.getItem('user');
+                // Use robust user structure from backend directly on refresh
+                const userObj = {
+                    id: response.data.userId,
+                    username: response.data.username,
+                    name: response.data.username,
+                    email: localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')).email : '',
+                    role: response.data.role,
+                    businessId: response.data.businessId,
+                    permissions: response.data.permissions || []
+                };
+                localStorage.setItem('user', JSON.stringify(userObj));
+
+                const storedUser = userObj;
                 if (storedUser) {
-                    const user = JSON.parse(storedUser);
 
                     let profileData = null;
                     try {
@@ -51,7 +62,7 @@ export const AuthProvider = ({ children }) => {
 
                     setState({
                         token: newToken,
-                        user,
+                        user: storedUser,
                         business: null,
                         profile: profileData,
                         isAuthenticated: true,
@@ -72,12 +83,15 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
     const login = async (data) => {
-        const userObj = data.user || data.owner || {
-            username: data.username,
-            name: data.name,
-            fullName: data.fullName,
-            email: data.email,
-            role: data.role,
+        const userObj = {
+            id: data.userId || data.user?.id || data.owner?.id,
+            username: data.username || data.user?.username,
+            name: data.username || data.user?.name || data.owner?.name,
+            fullName: data.user?.fullName || data.owner?.fullName,
+            email: data.user?.email || data.owner?.email,
+            role: data.role || data.user?.role || data.owner?.role,
+            businessId: data.businessId,
+            permissions: data.permissions || data.user?.permissions || []
         };
 
         // ✅ Save token to memory and user to localStorage
@@ -136,8 +150,14 @@ export const AuthProvider = ({ children }) => {
         });
     };
 
+    const hasPermission = (permission) => {
+        if (!state.user) return false;
+        if (state.user.role === 'OWNER' || state.user.role === 'ADMIN') return true;
+        return state.user.permissions?.includes(permission) || false;
+    };
+
     return (
-        <AuthContext.Provider value={{ ...state, login, logout, updateProfileState }}>
+        <AuthContext.Provider value={{ ...state, login, logout, updateProfileState, hasPermission }}>
             {children}
         </AuthContext.Provider>
     );

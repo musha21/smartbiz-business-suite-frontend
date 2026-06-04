@@ -8,60 +8,69 @@ import { FileEdit, Send, Truck, CheckCircle, XCircle, AlertCircle } from 'lucide
  * @param {boolean} showIcon - Whether to show the icon
  * @param {boolean} showLabel - Whether to show the text label
  */
-const POStatusBadge = ({ 
-    status, 
-    size = 'md', 
-    showIcon = true, 
-    showLabel = true 
+const POStatusBadge = ({
+    status,
+    size = 'md',
+    showIcon = true,
+    showLabel = true,
+    isDarkMode = false
 }) => {
     const statusConfig = {
         DRAFT: {
             color: 'gray',
-            bg: 'bg-gray-100',
-            text: 'text-gray-700',
-            border: 'border-gray-200',
+            bg: isDarkMode ? 'bg-gray-500/20' : 'bg-gray-100',
+            text: isDarkMode ? 'text-gray-400' : 'text-gray-700',
+            border: isDarkMode ? 'border-gray-500/30' : 'border-gray-200',
             icon: FileEdit,
             label: 'Draft'
         },
         SENT: {
             color: 'blue',
-            bg: 'bg-blue-100',
-            text: 'text-blue-700',
-            border: 'border-blue-200',
+            bg: isDarkMode ? 'bg-blue-500/20' : 'bg-blue-100',
+            text: isDarkMode ? 'text-blue-400' : 'text-blue-700',
+            border: isDarkMode ? 'border-blue-500/30' : 'border-blue-200',
             icon: Send,
             label: 'Sent'
         },
         PARTIAL: {
             color: 'amber',
-            bg: 'bg-amber-100',
-            text: 'text-amber-700',
-            border: 'border-amber-200',
+            bg: isDarkMode ? 'bg-amber-500/20' : 'bg-amber-100',
+            text: isDarkMode ? 'text-amber-400' : 'text-amber-700',
+            border: isDarkMode ? 'border-amber-500/30' : 'border-amber-200',
             icon: Truck,
             label: 'Partial'
         },
         RECEIVED: {
             color: 'green',
-            bg: 'bg-green-100',
-            text: 'text-green-700',
-            border: 'border-green-200',
+            bg: isDarkMode ? 'bg-green-500/20' : 'bg-green-100',
+            text: isDarkMode ? 'text-green-400' : 'text-green-700',
+            border: isDarkMode ? 'border-green-500/30' : 'border-green-200',
             icon: CheckCircle,
             label: 'Received'
         },
         CANCELLED: {
             color: 'red',
-            bg: 'bg-red-100',
-            text: 'text-red-700',
-            border: 'border-red-200',
+            bg: isDarkMode ? 'bg-red-500/20' : 'bg-red-100',
+            text: isDarkMode ? 'text-red-400' : 'text-red-700',
+            border: isDarkMode ? 'border-red-500/30' : 'border-red-200',
             icon: XCircle,
             label: 'Cancelled'
+        },
+        OVERDUE: {
+            color: 'orange',
+            bg: isDarkMode ? 'bg-orange-500/20' : 'bg-orange-100',
+            text: isDarkMode ? 'text-orange-400' : 'text-orange-700',
+            border: isDarkMode ? 'border-orange-500/30' : 'border-orange-200',
+            icon: AlertCircle,
+            label: 'Overdue'
         }
     };
 
     const config = statusConfig[status] || {
         color: 'gray',
-        bg: 'bg-gray-100',
-        text: 'text-gray-700',
-        border: 'border-gray-200',
+        bg: isDarkMode ? 'bg-gray-500/20' : 'bg-gray-100',
+        text: isDarkMode ? 'text-gray-400' : 'text-gray-700',
+        border: isDarkMode ? 'border-gray-500/30' : 'border-gray-200',
         icon: AlertCircle,
         label: status || 'Unknown'
     };

@@ -20,6 +20,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { customerService } from '../../api';
 import ArchivedBadge from '../../components/ui/ArchivedBadge';
+import { useCurrency } from '../../context/CurrencyContext';
 
 const CustomerDetailsPage = () => {
     const { id } = useParams();
@@ -27,6 +28,7 @@ const CustomerDetailsPage = () => {
     const queryClient = useQueryClient();
     const { isDarkMode } = useTheme();
     const { user } = useAuth();
+    const { formatCurrency } = useCurrency();
     const isAdminOrOwner = user?.role === 'ADMIN' || user?.role === 'OWNER';
 
     const { data: customer, isLoading, error } = useQuery({
@@ -156,6 +158,16 @@ const CustomerDetailsPage = () => {
                 <div className="lg:col-span-4 space-y-10">
                     <div className={`p-10 rounded-[40px] border relative overflow-hidden h-fit transition-all duration-300 ${isDarkMode ? 'bg-[#15161c] border-white/5' : 'bg-white border-slate-200 shadow-sm'}`}>
                         <div className="space-y-6 relative z-10">
+                            <div className={`p-6 bg-amber-500/5 rounded-[24px] border border-amber-500/10 space-y-2`}>
+                                <span className="text-[8px] font-black text-amber-500 uppercase tracking-widest block">Available Store Credit</span>
+                                <h3 className="text-3xl font-black italic tracking-tighter text-amber-500">
+                                    {formatCurrency(customer.creditBalance || 0)}
+                                </h3>
+                                <p className={`text-[9px] font-bold leading-relaxed uppercase tracking-wide ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>
+                                    This credit balance is automatically updated when a payment exceeds the invoice total and can be used on POS checkouts.
+                                </p>
+                            </div>
+
                             <div className={`p-6 bg-indigo-500/5 rounded-[24px] border border-indigo-500/10 space-y-3`}>
                                 <div className="flex items-center gap-3">
                                     <Shield size={16} className="text-indigo-500" />

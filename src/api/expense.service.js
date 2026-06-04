@@ -29,5 +29,17 @@ export const expenseService = {
     async deleteExpense(id, config = {}) {
         const response = await api.delete(`/expenses/${id}`, config);
         return response.data;
+    },
+
+    // GET /v1/api/expenses/stats
+    async getExpenseStats() {
+        const response = await api.get('/expenses/stats');
+        return response.data;
+    },
+
+    // GET /v1/api/expenses/session/{sessionId}
+    async getExpensesBySessionId(sessionId) {
+        const response = await api.get(`/expenses/session/${sessionId}`);
+        return response.data;
     }
 };

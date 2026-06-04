@@ -14,6 +14,7 @@ import ProtectedRoute from './routes/ProtectedRoute';
 import SplashScreen from './components/ui/SplashScreen';
 import PrintStyles from './components/ui/PrintStyles';
 import useKeyboardShortcuts from './hooks/useKeyboardShortcuts';
+import { useEnterKeyNavigation } from './hooks';
 
 // Admin Pages
 import AdminLayout from './components/layout/admin/AdminLayout';
@@ -36,6 +37,7 @@ import OwnerDashboard from './pages/owner/Dashboard';
 import OwnerSubscription from './pages/owner/OwnerSubscription';
 import Customers from './pages/owner/Customers';
 import ArchivedCustomers from './pages/owner/ArchivedCustomers';
+import WalkInCustomers from './pages/owner/WalkInCustomers';
 import CustomerDetailsPage from './pages/owner/CustomerDetailsPage';
 import Suppliers from './pages/owner/Suppliers';
 import ArchivedSuppliers from './pages/owner/ArchivedSuppliers';
@@ -56,11 +58,26 @@ import Settings from './pages/owner/Settings';
 import BillingHistory from './pages/owner/BillingHistory';
 import PaymentSuccess from './pages/payment/PaymentSuccess';
 import PaymentCancel from './pages/payment/PaymentCancel';
+import TeamManagement from './pages/owner/TeamManagement';
 
 // Procurement Pages
 import PurchaseOrders from './pages/procurement/PurchaseOrders';
 import PurchaseOrderDetails from './pages/procurement/PurchaseOrderDetails';
-import ReorderAlerts from './pages/procurement/ReorderAlerts';
+
+// Cash Register Pages
+import { OpenRegister } from './pages/pos/OpenRegister';
+import { CloseRegister } from './pages/pos/CloseRegister';
+import { RegisterReport } from './pages/pos/RegisterReport';
+import { RegisterReportRedirect } from './pages/pos/RegisterReportRedirect';
+
+// Report Pages
+import SalesReport from './pages/reports/SalesReport';
+import ExpenseReport from './pages/reports/ExpenseReport';
+import PurchaseReport from './pages/reports/PurchaseReport';
+import RegisterReportPage from './pages/reports/RegisterReport';
+import ProfitLossReport from './pages/reports/ProfitLossReport';
+import ContactsReport from './pages/reports/ContactsReport';
+import StockReport from './pages/reports/StockReport';
 
 const queryClient = new QueryClient();
 
@@ -84,12 +101,13 @@ const KeyboardShortcuts = ({ children }) => {
 
 const App = () => {
   const [showSplash, setShowSplash] = useState(true);
+  useEnterKeyNavigation();
 
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <CurrencyProvider>
-          <AuthProvider>
+        <AuthProvider>
+          <CurrencyProvider>
             {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
             <BrowserRouter>
               <PrintStyles />
@@ -119,7 +137,7 @@ const App = () => {
                 </Route>
 
                 {/* Owner Routes */}
-                <Route element={<ProtectedRoute allowedRoles={["OWNER", "USER"]} />}>
+                <Route element={<ProtectedRoute allowedRoles={["OWNER", "STAFF"]} />}>
                   {/* Standalone Setup Page (No Sidebar) */}
                   <Route path="/setup-profile" element={<ProfileSetup />} />
                   <Route path="/pos" element={<POSPage />} />
@@ -134,6 +152,7 @@ const App = () => {
                     <Route path="/customers" element={<Customers />} />
                     <Route path="/customers/:id" element={<CustomerDetailsPage />} />
                     <Route path="/customers/archived" element={<ArchivedCustomers />} />
+                    <Route path="/customers/walk-in" element={<WalkInCustomers />} />
                     <Route path="/suppliers" element={<Suppliers />} />
                     <Route path="/suppliers/:id" element={<SupplierDetailsPage />} />
                     <Route path="/suppliers/archived" element={<ArchivedSuppliers />} />
@@ -150,12 +169,27 @@ const App = () => {
                     {/* Procurement Routes */}
                     <Route path="/purchase-orders" element={<PurchaseOrders />} />
                     <Route path="/purchase-orders/:id" element={<PurchaseOrderDetails />} />
-                    <Route path="/reorder-alerts" element={<ReorderAlerts />} />
+
+                    {/* Cash Register Routes */}
+                    <Route path="/pos/open" element={<OpenRegister />} />
+                    <Route path="/pos/close" element={<CloseRegister />} />
+                    <Route path="/pos/report" element={<RegisterReportRedirect />} />
+                    <Route path="/pos/report/:sessionId" element={<RegisterReport />} />
 
                     <Route path="/intelligence" element={<AnalyticsDashboard />} />
                     <Route path="/usage" element={<UsageLimits />} />
                     <Route path="/billing" element={<BillingHistory />} />
                     <Route path="/settings" element={<Settings />} />
+                    <Route path="/team" element={<TeamManagement />} />
+
+                    {/* Report Routes */}
+                    <Route path="/reports/sales" element={<SalesReport />} />
+                    <Route path="/reports/expenses" element={<ExpenseReport />} />
+                    <Route path="/reports/purchases" element={<PurchaseReport />} />
+                    <Route path="/reports/register" element={<RegisterReportPage />} />
+                    <Route path="/reports/profit-loss" element={<ProfitLossReport />} />
+                    <Route path="/reports/contacts" element={<ContactsReport />} />
+                    <Route path="/reports/stock" element={<StockReport />} />
                   </Route>
                 </Route>
 
@@ -164,8 +198,8 @@ const App = () => {
               </KeyboardShortcuts>
             </BrowserRouter>
             <ToastContainer position="top-right" autoClose={3000} />
-          </AuthProvider>
-        </CurrencyProvider>
+          </CurrencyProvider>
+        </AuthProvider>
 
       </ThemeProvider>
 

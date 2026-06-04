@@ -3,49 +3,38 @@
  */
 
 export const PERMISSIONS = {
-    VIEW_DASHBOARD: 'view_dashboard',
-    MANAGE_PRODUCTS: 'manage_products',
-    MANAGE_INVENTORY: 'manage_inventory',
-    PROCESS_SALES: 'process_sales',
-    MANAGE_EXPENSES: 'manage_expenses',
-    VIEW_REPORTS: 'view_reports',
-    MANAGE_TEAM: 'manage_team',
-    MANAGE_SETTINGS: 'manage_settings',
-    MANAGE_SUBSCRIPTION: 'manage_subscription',
-};
+    // Core Operations
+    POS_ACCESS: 'POS_ACCESS',
+    INVENTORY_MANAGE: 'INVENTORY_MANAGE',
+    CUSTOMERS_MANAGE: 'CUSTOMERS_MANAGE',
+    SUPPLIERS_MANAGE: 'SUPPLIERS_MANAGE',
+    EXPENSES_MANAGE: 'EXPENSES_MANAGE',
+    
+    // Viewing & Reporting
+    REPORTS_VIEW: 'REPORTS_VIEW',
+    DASHBOARD_VIEW: 'DASHBOARD_VIEW',
 
-const ROLE_PERMISSIONS = {
-    ADMIN: Object.values(PERMISSIONS),
-    OWNER: Object.values(PERMISSIONS),
-    MANAGER: [
-        PERMISSIONS.VIEW_DASHBOARD,
-        PERMISSIONS.MANAGE_PRODUCTS,
-        PERMISSIONS.MANAGE_INVENTORY,
-        PERMISSIONS.PROCESS_SALES,
-        PERMISSIONS.MANAGE_EXPENSES,
-        PERMISSIONS.VIEW_REPORTS,
-    ],
-    CASHIER: [
-        PERMISSIONS.PROCESS_SALES,
-        PERMISSIONS.MANAGE_INVENTORY,
-    ],
+    // Owner-Only (never assignable to staff)
+    TEAM_MANAGE: 'TEAM_MANAGE',
+    SETTINGS_MANAGE: 'SETTINGS_MANAGE',
+    SUBSCRIPTION_MANAGE: 'SUBSCRIPTION_MANAGE',
 };
 
 /**
- * Checks if a user role has a specific permission.
- * @param {string} role - User role (ADMIN, OWNER, MANAGER, CASHIER)
+ * Checks if a user has a specific permission.
+ * @param {object} user - User object containing role and permissions array
  * @param {string} permission - Permission key from PERMISSIONS
  * @returns {boolean}
  */
-export const hasPermission = (role, permission) => {
-    const permissions = ROLE_PERMISSIONS[role] || [];
-    return permissions.includes(permission);
+export const hasPermission = (user, permission) => {
+    if (!user) return false;
+    if (user.role === 'OWNER' || user.role === 'ADMIN') return true;
+    return user.permissions?.includes(permission) || false;
 };
 
 /**
  * Higher-order permission check for components.
  */
 export const canAccess = (user, permission) => {
-    if (!user) return false;
-    return hasPermission(user.role, permission);
+    return hasPermission(user, permission);
 };

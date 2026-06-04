@@ -14,11 +14,11 @@ const Button = ({
     // Support both loading and isLoading props
     const isActuallyLoading = loading || isLoading;
     const variants = {
-        primary: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-200',
-        secondary: 'bg-slate-100 text-slate-700 hover:bg-slate-200',
-        danger: 'bg-rose-500 text-white hover:bg-rose-600 shadow-lg shadow-rose-200',
-        dark: 'bg-slate-900 text-white hover:bg-slate-800 shadow-xl shadow-slate-900/10',
-        outline: 'bg-transparent border border-slate-200 text-slate-600 hover:bg-slate-50',
+        primary: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-200 dark:shadow-indigo-900/20',
+        secondary: 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10 dark:border dark:border-white/10',
+        danger: 'bg-rose-500 text-white hover:bg-rose-600 shadow-lg shadow-rose-200 dark:shadow-rose-900/20',
+        dark: 'bg-slate-900 text-white hover:bg-slate-800 shadow-xl shadow-slate-900/10 dark:bg-slate-800 dark:hover:bg-slate-700',
+        outline: 'bg-transparent border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
     };
 
     const sizes = {
@@ -48,4 +48,5 @@ const Button = ({
     );
 };
 
+export { Button };
 export default Button;

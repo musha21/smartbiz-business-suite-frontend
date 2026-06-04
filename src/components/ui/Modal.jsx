@@ -11,7 +11,8 @@ const Modal = ({
     dark = false,
     onSubmit, // Optional: if provided, wraps content in a form for Enter-to-Save support
     formRef: externalFormRef,
-    onKeyDown
+    onKeyDown,
+    noScroll = false
 }) => {
     const modalRef = useRef(null);
     const internalFormRef = useRef(null);
@@ -44,31 +45,31 @@ const Modal = ({
     const contentItems = (
         <>
             {/* Header */}
-            <div className={`flex items-center justify-between px-8 py-6 ${dark ? 'border-b border-white/5' : 'border-b border-slate-50'} shrink-0`}>
+            <div className={`flex items-center justify-between px-6 py-4 ${dark ? 'border-b border-white/5' : 'border-b border-slate-50'} shrink-0`}>
                 <div>
-                    <h2 className={`text-xl font-black ${dark ? 'text-white' : 'text-slate-800'} tracking-tight italic uppercase`}>
+                    <h2 className={`text-md font-black ${dark ? 'text-white' : 'text-slate-800'} tracking-tight italic uppercase`}>
                         {title}
                     </h2>
                 </div>
                 <button
                     type="button"
                     onClick={onClose}
-                    className={`w-10 h-10 rounded-xl ${dark ? 'bg-white/5 hover:bg-white/10 text-slate-500 hover:text-white' : 'bg-slate-50 hover:bg-slate-100 text-slate-400'} flex items-center justify-center transition-colors`}
+                    className={`w-8 h-8 rounded-lg ${dark ? 'bg-white/5 hover:bg-white/10 text-slate-500 hover:text-white' : 'bg-slate-50 hover:bg-slate-100 text-slate-400'} flex items-center justify-center transition-colors`}
                 >
-                    <X size={20} />
+                    <X size={16} />
                 </button>
             </div>
 
             {/* Body */}
             <div
-                className="flex-grow px-8 py-8 overflow-y-auto overflow-x-visible relative custom-scrollbar"
+                className={`flex-grow px-6 py-4 ${noScroll ? 'overflow-hidden' : 'overflow-y-auto'} overflow-x-visible relative custom-scrollbar`}
             >
                 {children}
             </div>
 
             {/* Footer */}
             {footer && (
-                <div className={`px-8 py-6 ${dark ? 'bg-white/[0.01] border-t border-white/5' : 'bg-slate-50 border-t border-slate-50'} shrink-0`}>
+                <div className={`px-6 py-4 ${dark ? 'bg-white/[0.01] border-t border-white/5' : 'bg-slate-50 border-t border-slate-50'} shrink-0`}>
                     {footer}
                 </div>
             )}
@@ -102,12 +103,12 @@ const Modal = ({
                             e.preventDefault();
                             onSubmit(e);
                         }}
-                        className="flex flex-col h-full overflow-hidden"
+                        className="flex flex-col h-full overflow-hidden modal-content"
                     >
                         {contentItems}
                     </form>
                 ) : (
-                    <div ref={formRef} onKeyDown={onKeyDown} className="flex flex-col h-full overflow-hidden">
+                    <div ref={formRef} onKeyDown={onKeyDown} className="flex flex-col h-full overflow-hidden modal-content">
                         {contentItems}
                     </div>
                 )}

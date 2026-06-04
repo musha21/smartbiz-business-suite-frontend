@@ -25,6 +25,12 @@ export const invoiceService = {
         return response.data;
     },
 
+    // POST /invoices/{id}/pay
+    async payInvoice(id, paymentData, config = {}) {
+        const response = await api.post(`/invoices/${id}/pay`, paymentData, config);
+        return response.data;
+    },
+
     // GET /invoices?status=&from=&to=&q=
     async getInvoices(params) {
         const response = await api.get('/invoices', { params });
@@ -34,6 +40,12 @@ export const invoiceService = {
     // GET /invoices/customer/{customerId}?status=&from=&to=&q=
     async getInvoicesByCustomer(customerId, params) {
         const response = await api.get(`/invoices/customer/${customerId}`, { params });
+        return response.data;
+    },
+
+    // GET /invoices/session/{sessionId}
+    async getInvoicesBySessionId(sessionId) {
+        const response = await api.get(`/invoices/session/${sessionId}`);
         return response.data;
     },
 
@@ -62,6 +74,16 @@ export const invoiceService = {
         const url = window.URL.createObjectURL(blob);
         window.open(url, '_blank');
         // Note: revokeObjectURL might be needed later, but common practice for preview is just open
+    },
+
+    // GET /invoices/{id}/print
+    async printPdf(id) {
+        const response = await api.get(`/invoices/${id}/print`, {
+            responseType: 'blob'
+        });
+        const blob = new Blob([response.data], { type: 'application/pdf' });
+        const url = window.URL.createObjectURL(blob);
+        window.open(url, '_blank');
     },
 
     // GET /invoices/archived

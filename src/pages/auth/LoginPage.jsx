@@ -19,7 +19,7 @@ import {
 import PlatformLogo from '../../components/ui/PlatformLogo';
 
 const loginSchema = z.object({
-    email: z.string().email('Invalid email address'),
+    email: z.string().min(1, 'Email or username is required'),
     password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -57,6 +57,8 @@ const LoginPage = () => {
 
             if (normalizedRole === 'ADMIN') {
                 navigate('/admin/dashboard');
+            } else if (normalizedRole === 'STAFF') {
+                navigate('/dashboard');
             } else if (normalizedRole === 'OWNER' && !hasProfile) {
                 navigate('/setup-profile');
             } else {
@@ -163,14 +165,14 @@ const LoginPage = () => {
                             </div>
 
                             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-                                {/* Email Input */}
+                                {/* Email / Username Input */}
                                 <div className="space-y-2">
-                                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider ml-1">Email</label>
+                                    <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider ml-1">Email or Username</label>
                                     <div className="relative group">
                                         <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-cyan-400 transition-colors" size={18} />
                                         <input
-                                            type="email"
-                                            placeholder="you@company.com"
+                                            type="text"
+                                            placeholder="you@company.com or username"
                                             {...register('email')}
                                             className="w-full bg-white/5 border border-white/10 rounded-xl py-3.5 pl-12 pr-4 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500/50 focus:bg-white/10 transition-all"
                                         />

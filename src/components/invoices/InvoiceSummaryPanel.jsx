@@ -1,13 +1,14 @@
 import React from 'react';
 import { ShoppingCart, Calculator, ArrowRight, User } from 'lucide-react';
 import { useCartStore } from '../../store/useCartStore';
-import { formatLKR } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useQuery } from '@tanstack/react-query';
 import { customerService } from '../../api';
 
 const InvoiceSummaryPanel = ({ onSubmit, isPending }) => {
     const { items, customerId, setCustomerId, getCalculations } = useCartStore();
     const { subtotal, totalDiscount, grandTotal } = getCalculations();
+    const { formatCurrency } = useCurrency();
 
     const { data: customers } = useQuery({
         queryKey: ['customers'],
@@ -74,12 +75,12 @@ const InvoiceSummaryPanel = ({ onSubmit, isPending }) => {
                                             {item.name}
                                         </span>
                                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">
-                                            {item.quantity} x {formatLKR(item.unitPrice)}
+                                            {item.quantity} x {formatCurrency(item.unitPrice)}
                                         </span>
                                     </div>
                                     <div className="text-right">
                                         <span className="font-black text-sm text-slate-900 dark:text-white italic">
-                                            {formatLKR(lineSubtotal - savings)}
+                                            {formatCurrency(lineSubtotal - savings)}
                                         </span>
                                     </div>
                                 </div>
@@ -93,12 +94,12 @@ const InvoiceSummaryPanel = ({ onSubmit, isPending }) => {
                 <div className="space-y-3">
                     <div className="flex justify-between items-center text-sm">
                         <span className="font-bold text-slate-500 uppercase tracking-widest text-[10px]">Subtotal</span>
-                        <span className="font-bold text-slate-900 dark:text-white">{formatLKR(subtotal)}</span>
+                        <span className="font-bold text-slate-900 dark:text-white">{formatCurrency(subtotal)}</span>
                     </div>
                     {totalDiscount > 0 && (
                         <div className="flex justify-between items-center text-sm animate-in fade-in slide-in-from-right-2">
                             <span className="font-bold text-emerald-500 uppercase tracking-widest text-[10px]">Total Savings</span>
-                            <span className="font-bold text-emerald-500">- {formatLKR(totalDiscount)}</span>
+                            <span className="font-bold text-emerald-500">- {formatCurrency(totalDiscount)}</span>
                         </div>
                     )}
                     <div className="h-px bg-slate-200 dark:bg-white/5 my-4" />
@@ -106,7 +107,7 @@ const InvoiceSummaryPanel = ({ onSubmit, isPending }) => {
                         <div>
                             <span className="font-black text-slate-400 uppercase tracking-[0.2em] text-[10px] block mb-1">Grand Total</span>
                             <span className="text-4xl font-black text-indigo-600 dark:text-indigo-400 italic tracking-tighter">
-                                {formatLKR(grandTotal)}
+                                {formatCurrency(grandTotal)}
                             </span>
                         </div>
                         <div className="w-12 h-12 rounded-2xl bg-indigo-600/10 flex items-center justify-center text-indigo-600">

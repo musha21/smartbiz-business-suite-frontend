@@ -9,7 +9,7 @@ import {
 import { reportService, aiService, subscriptionService, customerService, authService } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { formatLKR } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 import UsageProgressBar from '../../components/subscription/UsageProgressBar';
 import { toast } from 'react-toastify';
 import CreatedAtText from '../../components/ui/CreatedAtText';
@@ -71,6 +71,7 @@ const CardHeader = ({ icon, title, badge, isDarkMode, activeColor }) => (
 // ─── Component ──────────────────────────────────────
 
 const AnalyticsDashboard = () => {
+    const { formatCurrency } = useCurrency();
     const { isDarkMode } = useTheme();
     const { user, profile } = useAuth();
 
@@ -216,7 +217,7 @@ const AnalyticsDashboard = () => {
                     const replacements = {
                         'customer.name': inv.customerName || 'Valued Customer',
                         'invoice.number': inv.invoiceNumber || 'N/A',
-                        'invoice.amount': formatLKR(inv.totalAmount || 0),
+                        'invoice.amount': formatCurrency(inv.totalAmount || 0),
                         'invoice.dueDate': inv.dueDate || inv.expiryDate ? new Date(inv.dueDate || inv.expiryDate).toLocaleDateString() : 'Soon',
                         'company.name': companyName,
                         'company.phone': profile?.phone || user?.phone || '',
@@ -574,7 +575,7 @@ const AnalyticsDashboard = () => {
                                             key.toLowerCase().includes('revenue') ||
                                             key.toLowerCase().includes('expenses') ||
                                             key.toLowerCase().includes('amount')
-                                        ) ? formatLKR(value) : value}
+                                        ) ? formatCurrency(value) : value}
                                     </h3>
                                 </div>
                             ))
@@ -603,7 +604,7 @@ const AnalyticsDashboard = () => {
                                             <tr key={i} className="hover:bg-white/[0.02] transition-colors">
                                                 <td className="py-4 px-6 font-bold text-xs">#{i + 1} {p.productName || p.name}</td>
                                                 <td className="py-4 px-6 text-center font-mono font-black text-sm">{p.qtySold || p.totalQty || p.quantity}</td>
-                                                <td className="py-4 px-6 text-right font-mono font-black text-indigo-500 text-sm">{formatLKR(p.totalRevenue || p.revenue)}</td>
+                                                <td className="py-4 px-6 text-right font-mono font-black text-indigo-500 text-sm">{formatCurrency(p.totalRevenue || p.revenue)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -631,7 +632,7 @@ const AnalyticsDashboard = () => {
                                             <tr key={i} className="hover:bg-white/[0.02] transition-colors">
                                                 <td className="py-4 px-6 font-black text-rose-500 italic text-xs">#{inv.invoiceNumber}</td>
                                                 <td className="py-4 px-6 text-xs font-bold">{inv.customerName || '—'}</td>
-                                                <td className="py-4 px-6 text-right font-mono font-black text-rose-500">{formatLKR(inv.totalAmount)}</td>
+                                                <td className="py-4 px-6 text-right font-mono font-black text-rose-500">{formatCurrency(inv.totalAmount)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -868,7 +869,7 @@ const AnalyticsDashboard = () => {
                                                         </td>
                                                         <td className="py-4 px-6 font-black text-rose-500 italic text-xs">#{inv.invoiceNumber}</td>
                                                         <td className="py-4 px-6 text-xs font-bold">{inv.customerName || '—'}</td>
-                                                        <td className="py-4 px-6 text-right font-mono font-black text-rose-500">{formatLKR(inv.totalAmount)}</td>
+                                                        <td className="py-4 px-6 text-right font-mono font-black text-rose-500">{formatCurrency(inv.totalAmount)}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>
