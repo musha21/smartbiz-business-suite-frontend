@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import {
     Plus,
     Search,
@@ -14,7 +16,8 @@ import {
     TrendingDown,
     ShieldAlert,
     PieChart,
-    Activity
+    Activity,
+    X
 } from 'lucide-react';
 import {
     CircularProgress
@@ -24,8 +27,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { expenseService } from '../../api';
-import { formatLKR } from '../../utils/formatters';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useTheme } from '../../context/ThemeContext';
+import { suggestExpenseCategory } from '../../utils/aiUtils';
+
 
 // UI Components
 import Modal from '../../components/ui/Modal';
@@ -42,13 +47,17 @@ const expenseSchema = z.object({
 });
 
 const Expenses = () => {
+    const { formatCurrency } = useCurrency();
     const queryClient = useQueryClient();
     const { isDarkMode } = useTheme();
+    const [searchParams] = useSearchParams();
+    const sessionId = searchParams.get('sessionId');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [selectedExpense, setSelectedExpense] = useState(null);
     const [isEditMode, setIsEditMode] = useState(false);
     const [activeMenu, setActiveMenu] = useState(null);
+    const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
 
     // Search state
     const [searchInput, setSearchInput] = useState('');
@@ -68,6 +77,8 @@ const Expenses = () => {
         register,
         handleSubmit,
         reset,
+        watch,
+        setValue,
         formState: { errors }
     } = useForm({
         resolver: zodResolver(expenseSchema),
@@ -79,10 +90,35 @@ const Expenses = () => {
         }
     });
 
+    // Extract unique categories from existing expenses
+    const existingCategories = useMemo(() => {
+        if (!expenses || expenses.length === 0) return [];
+        const categories = [...new Set(expenses.map(e => e.category).filter(Boolean))];
+        return categories.sort();
+    }, [expenses]);
+    
+    const noteValue = watch('note');
+    const [suggestedCategory, setSuggestedCategory] = useState(null);
+
+    useEffect(() => {
+        if (!isEditMode && noteValue && noteValue.length > 3) {
+            const suggestion = suggestExpenseCategory(noteValue);
+            if (suggestion !== 'Other') {
+                setSuggestedCategory(suggestion);
+            } else {
+                setSuggestedCategory(null);
+            }
+        } else {
+            setSuggestedCategory(null);
+        }
+    }, [noteValue, isEditMode]);
+
+
     // Mutations
     const createMutation = useMutation({
-        mutationFn: (data) => expenseService.createExpense(data),
+        mutationFn: (data) => expenseService.createExpense(data, { skipToast: true }),
         onSuccess: (data) => {
+            toast.success(`Expense of ${formatCurrency(data.amount)} added to ${data.category}`);
             queryClient.invalidateQueries({ queryKey: ['expenses'] });
             handleCloseModal();
         },
@@ -92,8 +128,9 @@ const Expenses = () => {
     });
 
     const updateMutation = useMutation({
-        mutationFn: ({ id, data }) => expenseService.updateExpense(id, data),
+        mutationFn: ({ id, data }) => expenseService.updateExpense(id, data, { skipToast: true }),
         onSuccess: (data) => {
+            toast.success(`Expense record for ${data.category} updated`);
             queryClient.invalidateQueries({ queryKey: ['customers'] });
             queryClient.invalidateQueries({ queryKey: ['expenses'] });
             handleCloseModal();
@@ -104,8 +141,9 @@ const Expenses = () => {
     });
 
     const deleteMutation = useMutation({
-        mutationFn: (id) => expenseService.deleteExpense(id),
-        onSuccess: (data) => {
+        mutationFn: (id) => expenseService.deleteExpense(id, { skipToast: true }),
+        onSuccess: () => {
+            toast.success(`Expense record for ${formatCurrency(selectedExpense?.amount)} deleted successfully`);
             queryClient.invalidateQueries({ queryKey: ['expenses'] });
             setIsDeleteModalOpen(false);
             setSelectedExpense(null);
@@ -170,10 +208,13 @@ const Expenses = () => {
     };
 
     const onSubmit = (data) => {
+        // Include sessionId if present (from cash register)
+        const payload = sessionId ? { ...data, cashRegisterSessionId: parseInt(sessionId) } : data;
+        
         if (isEditMode) {
-            updateMutation.mutate({ id: selectedExpense.id, data });
+            updateMutation.mutate({ id: selectedExpense.id, data: payload });
         } else {
-            createMutation.mutate(data);
+            createMutation.mutate(payload);
         }
     };
 
@@ -203,7 +244,7 @@ const Expenses = () => {
         {
             key: 'amount',
             label: 'Amount',
-            render: (val) => <span className="text-lg font-black text-rose-500 italic tracking-tight">{formatLKR(val)}</span>
+            render: (val) => <span className="text-lg font-black text-rose-500 italic tracking-tight">{formatCurrency(val)}</span>
         },
         {
             key: 'note',
@@ -266,7 +307,7 @@ const Expenses = () => {
                     </div>
                     <div className="relative z-10 mt-8">
                         <p className={`text-[10px] font-bold uppercase tracking-[0.2em] mb-2 ${isDarkMode ? 'text-slate-600' : 'text-slate-400'}`}>Total Spent</p>
-                        <h3 className={`text-3xl font-black italic uppercase tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatLKR(stats.total)}</h3>
+                        <h3 className={`text-3xl font-black italic uppercase tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{formatCurrency(stats.total)}</h3>
                     </div>
                     <div className={`absolute -right-8 -bottom-8 w-32 h-32 rounded-full blur-3xl transition-opacity ${isDarkMode ? 'bg-rose-500/5 opacity-50' : 'bg-rose-500/5 opacity-30'}`} />
                 </div>
@@ -392,13 +433,69 @@ const Expenses = () => {
                     </div>
 
                     <div className="space-y-6">
-                        <Input
-                            dark={isDarkMode}
-                            label="Category"
-                            {...register('category')}
-                            error={errors.category?.message}
-                            placeholder="e.g. Rent, Salaries, Utilities"
-                        />
+                        <div className="relative">
+                            <label className={`block text-[9px] font-black uppercase tracking-widest mb-2 ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Category</label>
+                            <div className="relative">
+                                <input
+                                    type="text"
+                                    {...register('category')}
+                                    placeholder="e.g. Rent, Salaries, Utilities"
+                                    className={`w-full px-4 py-3 rounded-xl text-sm font-medium outline-none transition-all border ${isDarkMode ? 'bg-white/5 border-white/10 text-white placeholder-slate-600 focus:border-indigo-500/50' : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-indigo-300 focus:bg-white'}`}
+                                    onFocus={() => existingCategories.length > 0 && setShowCategoryDropdown(true)}
+                                />
+                                {existingCategories.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowCategoryDropdown(!showCategoryDropdown)}
+                                        className={`absolute right-4 top-1/2 -translate-y-1/2 transition-colors ${isDarkMode ? 'text-slate-500 hover:text-white' : 'text-slate-400 hover:text-slate-600'}`}
+                                    >
+                                        <ChevronDown size={18} className={`transition-transform ${showCategoryDropdown ? 'rotate-180' : ''}`} />
+                                    </button>
+                                )}
+                            </div>
+                            {errors.category && (
+                                <p className="text-rose-500 text-[10px] font-bold mt-1">{errors.category.message}</p>
+                            )}
+                            
+                            {/* Category Dropdown */}
+                            {showCategoryDropdown && existingCategories.length > 0 && (
+                                <div 
+                                    className={`absolute z-50 left-0 right-0 top-full mt-2 border rounded-2xl max-h-48 overflow-y-auto shadow-2xl ${isDarkMode ? 'bg-[#1a1b24] border-white/10' : 'bg-white border-slate-100'}`}
+                                >
+                                    <p className={`px-4 py-2 text-[9px] font-black uppercase tracking-[0.2em] border-b ${isDarkMode ? 'text-slate-600 border-white/5' : 'text-slate-400 border-slate-50'}`}>
+                                        Previous Categories
+                                    </p>
+                                    {existingCategories.map((category) => (
+                                        <button
+                                            key={category}
+                                            type="button"
+                                            onClick={() => {
+                                                setValue('category', category);
+                                                setShowCategoryDropdown(false);
+                                            }}
+                                            className={`w-full px-4 py-3 text-left text-sm font-bold transition-colors ${isDarkMode ? 'text-slate-300 hover:bg-white/5' : 'text-slate-700 hover:bg-slate-50'}`}
+                                        >
+                                            {category}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+
+                            {/* AI Suggestion */}
+                            {suggestedCategory && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setValue('category', suggestedCategory);
+                                        setSuggestedCategory(null);
+                                    }}
+                                    className="absolute right-4 top-10 flex items-center gap-2 bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-500 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest border border-indigo-500/20 transition-all animate-in fade-in slide-in-from-right-4"
+                                >
+                                    <Zap size={12} /> Suggest: {suggestedCategory}
+                                </button>
+                            )}
+                        </div>
+
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <Input
@@ -464,7 +561,7 @@ const Expenses = () => {
                     <div className="space-y-2">
                         <p className={`font-black uppercase italic text-xl tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Delete this expense?</p>
                         <p className={`text-xs font-bold uppercase tracking-widest leading-relaxed max-w-xs mx-auto ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                            The record for <span className="text-rose-500 font-black">{formatLKR(selectedExpense?.amount)}</span> will be permanently removed.
+                            The record for <span className="text-rose-500 font-black">{formatCurrency(selectedExpense?.amount)}</span> will be permanently removed.
                         </p>
                     </div>
                 </div>

@@ -17,3 +17,16 @@ export const formatLKR = (amount) => {
         maximumFractionDigits: 2
     })}`;
 };
+
+/**
+ * Formats a currency amount with any symbol prefix (for use in print templates / non-React contexts)
+ * @param {number} amount
+ * @param {string} symbol - currency symbol from business profile (e.g. 'Rs.', '$', 'LKR')
+ */
+export const formatCurrency = (amount, symbol) => {
+    const sym = symbol || localStorage.getItem('app_currency') || 'Rs.';
+    return `${sym} ${Number(amount).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    })}`;
+};

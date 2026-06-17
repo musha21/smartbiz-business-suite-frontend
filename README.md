@@ -1,74 +1,73 @@
-# React + TypeScript + Vite
+# SmartBiz Web
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Welcome to the frontend repository for the **SmartBiz Owner Web** application. This project is built using modern frontend technologies designed for performance, maintainability, and exceptional user experience.
 
-Currently, two official plugins are available:
+## 🚀 Tech Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+### Core Framework
+* **React (v19)**: The core UI library.
+* **Vite (v7)**: Extremely fast development server and bundler.
+* **TypeScript**: Provides static typing (configured in the repository).
 
-## React Compiler
+### Styling & UI
+* **Tailwind CSS (v4)**: Utility-first CSS framework for custom styling.
+* **Material UI (MUI v7)**: Component library used for pre-built UI elements and icons (powered by Emotion).
+* **Lucide React**: Modern, clean SVG icons.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### State Management & Data Fetching
+* **Zustand**: A lightweight, fast state management solution for global client state.
+* **TanStack React Query (v5)**: Powerful asynchronous state management, perfect for handling API requests, caching, and data synchronization.
+* **Axios**: HTTP client for making API calls to your backend.
 
-## Expanding the ESLint configuration
+### Routing & Forms
+* **React Router DOM (v7)**: Handles navigation and routing between different pages in your app.
+* **React Hook Form**: Performant, flexible, and extensible forms with easy-to-use validation.
+* **Zod**: TypeScript-first schema declaration and validation library (used alongside React Hook Form for robust form validation).
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Specialized Features
+* **Recharts**: Used for rendering interactive charts and data visualizations.
+* **Three.js / React Three Fiber / Spline**: Used for rendering 3D graphics and interactive 3D assets in the browser.
+* **jsPDF & html2canvas**: Used to generate and download PDF documents directly from HTML elements in the browser (likely for invoices, reports, or purchase orders).
+* **Date-fns**: Modern JavaScript date utility library.
+* **React Toastify**: Used for popping up notifications/alerts to the user.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## 📦 Installation & Setup
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+1. **Clone the repository** (if you haven't already).
+2. **Install dependencies**:
+   ```bash
+   npm install
+   ```
+3. **Set up Environment Variables**:
+   Copy the `.env.example` file to `.env` and configure your local variables.
+   ```bash
+   cp .env.example .env
+   ```
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## 🛠️ Development
+
+To start the local development server with Hot Module Replacement (HMR):
+
+```bash
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+The app will typically be available at `http://localhost:5173`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## 🏗️ Building for Production
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+To create an optimized production build:
+
+```bash
+npm run build
 ```
-"# smartbiz-business-suite-frontend" 
+
+This will generate a `dist/` directory containing the minified and optimized assets ready for deployment.
+
+## 🧹 Linting
+
+To check your code for formatting and syntax issues:
+
+```bash
+npm run lint
+```

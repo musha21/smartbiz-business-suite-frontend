@@ -3,6 +3,7 @@
  * Handles JWT decoding, expiration checks, and role validation.
  * Pure JavaScript, no external dependencies.
  */
+import { getToken, clearToken } from '../api/tokenProvider';
 
 // Helper: Decode Base64 safely
 const base64UrlDecode = (str) => {
@@ -80,7 +81,7 @@ export const getBusinessId = (token) => {
  * @returns {boolean}
  */
 export const isAuthenticated = () => {
-    const token = localStorage.getItem('token');
+    const token = getToken();
     if (!token) return false;
     return !isTokenExpired(token);
 };
@@ -89,7 +90,7 @@ export const isAuthenticated = () => {
  * Clears all auth data from storage.
  */
 export const clearAuthStorage = () => {
-    localStorage.removeItem('token');
+    clearToken();
     localStorage.removeItem('user');
     localStorage.removeItem('business');
 };

@@ -1,9 +1,9 @@
 import api from './axios';
 
 export const batchService = {
-    async addStock(data) {
+    async addStock(data, config = {}) {
         // Backend endpoint: POST /batches
-        const response = await api.post('/batches', data);
+        const response = await api.post('/batches', data, config);
         return response.data;
     },
 
@@ -19,9 +19,9 @@ export const batchService = {
         return response.data;
     },
 
-    async deleteBatch(batchId) {
+    async deleteBatch(batchId, config = {}) {
         // Backend endpoint: DELETE /batches/{batchId}
-        const response = await api.delete(`/batches/${batchId}`);
+        const response = await api.delete(`/batches/${batchId}`, config);
         return response.data;
     },
 

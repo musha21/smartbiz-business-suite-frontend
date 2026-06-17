@@ -28,7 +28,17 @@ export const profileService = {
      * Update an existing business profile
      */
     async updateProfile(data) {
-    const response = await api.put('/business/profile', data);
-    return response.data;
-}
+        const response = await api.put('/business/profile', data);
+        return response.data;
+    },
+
+    /**
+     * Upload business logo as a file (multipart/form-data)
+     */
+    async uploadLogo(file) {
+        const formData = new FormData();
+        formData.append('logo', file);
+        const response = await api.post('/business/profile/logo', formData);
+        return response.data;
+    }
 };

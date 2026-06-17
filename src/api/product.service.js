@@ -13,25 +13,25 @@ export const productService = {
         return response.data;
     },
 
-    async createProduct(data) {
-        const response = await api.post('/products', data);
+    async createProduct(data, config = {}) {
+        const response = await api.post('/products', data, config);
         return response.data;
     },
 
-    async updateProduct(id, data) {
-        const response = await api.put(`/products/${id}`, data);
+    async updateProduct(id, data, config = {}) {
+        const response = await api.put(`/products/${id}`, data, config);
         return response.data;
     },
 
     // DELETE /v1/api/products/{id} = SOFT DELETE (archives product).
-    async deleteProduct(id) {
-        const response = await api.delete(`/products/${id}`);
+    async deleteProduct(id, config = {}) {
+        const response = await api.delete(`/products/${id}`, config);
         return response.data;
     },
 
     // PATCH /v1/api/products/{id}/restore = restores archived product.
-    async restoreProduct(id) {
-        const response = await api.patch(`/products/${id}/restore`);
+    async restoreProduct(id, config = {}) {
+        const response = await api.patch(`/products/${id}/restore`, {}, config);
         return response.data;
     }
 };

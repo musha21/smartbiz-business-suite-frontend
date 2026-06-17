@@ -2,12 +2,11 @@ import React from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import {
     Logout,
-    NotificationsActive,
     Search,
     BugReport,
     Language
 } from '@mui/icons-material';
-import { IconButton, Badge, Tooltip } from '@mui/material';
+import { IconButton, Tooltip } from '@mui/material';
 
 const AdminNavbar = () => {
     const { logout } = useAuth();
@@ -38,26 +37,6 @@ const AdminNavbar = () => {
                     <Tooltip title="Global View">
                         <IconButton size="small" sx={{ color: '#475569', '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.05)' } }}>
                             <Language sx={{ fontSize: 20 }} />
-                        </IconButton>
-                    </Tooltip>
-
-                    <Tooltip title="Notifications">
-                        <IconButton size="small" sx={{ color: '#475569', '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.05)' } }}>
-                            <Badge
-                                badgeContent={12}
-                                sx={{
-                                    '& .MuiBadge-badge': {
-                                        bgcolor: '#f59e0b',
-                                        color: '#000',
-                                        fontSize: '10px',
-                                        fontWeight: 900,
-                                        minWidth: '16px',
-                                        height: '16px'
-                                    }
-                                }}
-                            >
-                                <NotificationsActive sx={{ fontSize: 20 }} />
-                            </Badge>
                         </IconButton>
                     </Tooltip>
                 </div>

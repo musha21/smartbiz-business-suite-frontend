@@ -1,14 +1,31 @@
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import { getToken, setToken } from './tokenProvider';
+import { clearAuthStorage } from '../utils/auth';
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/v1/api",
     headers: { "Content-Type": "application/json" },
+    withCredentials: true, // Sends cookies automatically for refresh flows
 });
+
+let isRefreshing = false;
+let failedQueue = [];
+
+const processQueue = (error, token = null) => {
+    failedQueue.forEach(prom => {
+        if (error) {
+            prom.reject(error);
+        } else {
+            prom.resolve(token);
+        }
+    });
+    failedQueue = [];
+};
 
 // ✅ get role from JWT safely
 function getRoleFromToken() {
-    const token = localStorage.getItem("token");
+    const token = getToken();
     if (!token) return null;
     try {
         const payload = JSON.parse(atob(token.split(".")[1]));
@@ -21,10 +38,13 @@ function getRoleFromToken() {
 // ✅ Request Interceptor: Attach Token + Block /admin/** if not ADMIN
 api.interceptors.request.use(
     (config) => {
-        const token = localStorage.getItem('token');
-
-        if (token && config.headers) {
+        const token = getToken();
+        if (token) {
             config.headers.Authorization = `Bearer ${token}`;
+        }
+
+        if (config.data instanceof FormData) {
+            delete config.headers['Content-Type'];
         }
 
         // ✅ HARD BLOCK admin endpoints for non-admin tokens
@@ -57,50 +77,12 @@ api.interceptors.response.use(
             const url = response.config.url || "";
             const data = response.data;
 
-            // 1. Prioritize backend message if it's customized (not generic)
-            let message = data?.message;
-            const isGenericBackend = !message || message.toLowerCase().includes("success") || message.toLowerCase().includes("ok");
-
-            // 2. Fallback to intelligent context-aware messages if backend isn't specific
-            if (isGenericBackend) {
-                // Detect Entity
-                let entity = "Entry";
-                if (url.includes("/customers")) entity = "Customer";
-                else if (url.includes("/suppliers")) entity = "Supplier";
-                else if (url.includes("/products")) entity = "Product";
-                else if (url.includes("/categories")) entity = "Category";
-                else if (url.includes("/batches")) entity = "Stock Batch";
-                else if (url.includes("/expenses")) entity = "Expense";
-                else if (url.includes("/invoices")) entity = "Invoice";
-                else if (url.includes("/admin/plans")) entity = "Plan";
-                else if (url.includes("/admin/businesses")) entity = "Business";
-                else if (url.includes("/subscription")) entity = "Subscription";
-
-                // Specialized Auth Messages
-                if (url.includes("/auth/login")) {
-                    message = "Welcome back! Login successful.";
-                } else if (url.includes("/auth/register")) {
-                    message = "Success! Your account is ready.";
-                } else {
-                    // Method Mapping
-                    switch (method) {
-                        case 'POST':
-                            message = `New ${entity} has been successfully added.`;
-                            break;
-                        case 'PUT':
-                        case 'PATCH':
-                            message = `${entity} information has been updated.`;
-                            break;
-                        case 'DELETE':
-                            message = `${entity} has been removed from your records.`;
-                            break;
-                        default:
-                            message = "The action was completed successfully.";
-                    }
-                }
+            // Specialized Auth Messages (Login/Register don't have named entities often)
+            if (url.includes("/auth/login")) {
+                toast.success("Welcome back! Login successful.");
+            } else if (url.includes("/auth/register")) {
+                toast.success("Success! Your account is ready.");
             }
-
-            toast.success(message);
         }
         return response;
     },
@@ -111,15 +93,79 @@ api.interceptors.response.use(
             return Promise.reject(error);
         }
 
+        const originalRequest = error.config;
         const { response } = error;
 
         // Handle specific error cases with human-friendly language
-        if (response && response.status === 401) {
+        if (response && response.status === 401 && !originalRequest._retry) {
+            if (isRefreshing) {
+                return new Promise(function(resolve, reject) {
+                    failedQueue.push({ resolve, reject });
+                }).then(token => {
+                    originalRequest.headers['Authorization'] = 'Bearer ' + token;
+                    return api(originalRequest);
+                }).catch(err => {
+                    return Promise.reject(err);
+                });
+            }
+
+            originalRequest._retry = true;
+            isRefreshing = true;
+
+            const baseURL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/v1/api";
+
+            return new Promise(function (resolve, reject) {
+                axios.post(baseURL + '/auth/refresh', {}, {
+                    withCredentials: true // send http-only cookie
+                })
+                .then(({ data }) => {
+                    const { token } = data;
+                    setToken(token); // Update in-memory token
+                    api.defaults.headers.common['Authorization'] = 'Bearer ' + token;
+                    originalRequest.headers['Authorization'] = 'Bearer ' + token;
+                    processQueue(null, token);
+                    resolve(api(originalRequest));
+                })
+                .catch((err) => {
+                    processQueue(err, null);
+                    if (!window.location.pathname.includes('/login')) {
+                        clearAuthStorage();
+                        toast.error("Your session has expired. Let's get you logged back in.");
+                        window.location.href = '/login';
+                    }
+                    reject(err);
+                })
+                .finally(() => {
+                    isRefreshing = false;
+                });
+            });
+        }
+        else if (response && response.status === 401) {
             if (!window.location.pathname.includes('/login')) {
-                toast.error("Your session has expired. Let's get you logged back in.");
-                localStorage.removeItem('token');
+                clearAuthStorage();
                 window.location.href = '/login';
             }
+        }
+        else if (response && response.status === 429) {
+            // Bucket4j Rate Limit Hit
+            let message = "Too many requests. Please wait and try again.";
+            
+            // Backend sends simple text message in rate limit
+            if (response.data && typeof response.data === 'string') {
+                message = response.data;
+            } else if (response.data?.message) {
+                message = response.data.message;
+            }
+
+            // Return custom structured error to be caught by specific components
+            const rateLimitError = new Error(message);
+            rateLimitError.isRateLimit = true;
+            rateLimitError.status = 429;
+            rateLimitError.response = response;
+
+            // Optional: Still toast globally if the component doesn't catch it
+            // (Handled by checking if component has caught it... for now we just throw)
+            return Promise.reject(rateLimitError);
         }
         else if (response && response.status === 403) {
             error.isForbidden = true;

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toast } from 'react-toastify';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
     Plus,
@@ -57,11 +58,12 @@ const AdminPlans = () => {
                 status: data.active ? 'ACTIVE' : 'INACTIVE'
             };
             if (selectedPlan) {
-                return subscriptionService.updatePlan(selectedPlan.id, payload);
+                return subscriptionService.updatePlan(selectedPlan.id, payload, { skipToast: true });
             }
-            return subscriptionService.createPlan(payload);
+            return subscriptionService.createPlan(payload, { skipToast: true });
         },
-        onSuccess: () => {
+        onSuccess: (data) => {
+            toast.success(`Plan ${data.name} ${selectedPlan ? 'updated' : 'created'} successfully`);
             queryClient.invalidateQueries(['admin-plans']);
             setIsPlanModalOpen(false);
             setSelectedPlan(null);
@@ -72,8 +74,10 @@ const AdminPlans = () => {
     });
 
     const statusMutation = useMutation({
-        mutationFn: ({ id, status }) => subscriptionService.updatePlanStatus(id, status),
-        onSuccess: (_, variables) => {
+        mutationFn: ({ id, status }) => subscriptionService.updatePlanStatus(id, status, { skipToast: true }),
+        onSuccess: (data, variables) => {
+            const plan = plans?.find(p => p.id === variables.id);
+            toast.success(`Plan ${plan?.name || 'status'} marked as ${variables.status}`);
             queryClient.invalidateQueries(['admin-plans']);
             setIsConfirmModalOpen(false);
             setPendingStatusUpdate(null);

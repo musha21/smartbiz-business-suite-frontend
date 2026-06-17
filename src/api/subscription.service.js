@@ -7,18 +7,18 @@ export const subscriptionService = {
         return (res?.success && res?.data) ? res.data : res;
     },
 
-    async createPlan(data) {
-        const res = (await api.post('/admin/plans', data)).data;
+    async createPlan(data, config = {}) {
+        const res = (await api.post('/admin/plans', data, config)).data;
         return (res?.success && res?.data) ? res.data : res;
     },
 
-    async updatePlan(id, data) {
-        const res = (await api.put(`/admin/plans/${id}`, data)).data;
+    async updatePlan(id, data, config = {}) {
+        const res = (await api.put(`/admin/plans/${id}`, data, config)).data;
         return (res?.success && res?.data) ? res.data : res;
     },
 
-    async updatePlanStatus(id, status) {
-        const res = (await api.patch(`/admin/plans/${id}/status`, { status })).data;
+    async updatePlanStatus(id, status, config = {}) {
+        const res = (await api.patch(`/admin/plans/${id}/status`, { status }, config)).data;
         return (res?.success && res?.data) ? res.data : res;
     },
 
@@ -28,13 +28,13 @@ export const subscriptionService = {
     },
 
     // ✅ PUT expects { key, value }
-    async updatePlanLimits(id, limits) {
-        const res = (await api.put(`/admin/plans/${id}/limits`, limits)).data;
+    async updatePlanLimits(id, limits, config = {}) {
+        const res = (await api.put(`/admin/plans/${id}/limits`, limits, config)).data;
         return (res?.success && res?.data) ? res.data : res;
     },
 
-    async assignSubscription(payload) {
-        const res = (await api.put('/admin/subscriptions/assign', payload)).data;
+    async assignSubscription(payload, config = {}) {
+        const res = (await api.put('/admin/subscriptions/assign', payload, config)).data;
         return (res?.success && res?.data) ? res.data : res;
     },
 
@@ -45,12 +45,17 @@ export const subscriptionService = {
     },
 
     async fetchMyPlan() {
-        const res = (await api.get('/owner/my-plan')).data;
+        const res = (await api.get('/subscriptions/my')).data;
+        return (res?.success && res?.data) ? res.data : res;
+    },
+
+    async cancelSubscription(config = {}) {
+        const res = (await api.post('/subscriptions/cancel', {}, config)).data;
         return (res?.success && res?.data) ? res.data : res;
     },
 
     async getUsageCounters() {
         const res = (await api.get('/owner/usage')).data;
         return (res?.success && res?.data) ? res.data : res;
-    }
+    },
 };

@@ -1,6 +1,6 @@
 import React from 'react';
 
-const Input = ({ label, error, className = '', icon: Icon, dark = false, ...props }) => {
+const Input = React.forwardRef(({ label, error, className = '', icon: Icon, dark = false, ...props }, ref) => {
     return (
         <div className="w-full space-y-2">
             {label && (
@@ -15,6 +15,7 @@ const Input = ({ label, error, className = '', icon: Icon, dark = false, ...prop
                     </div>
                 )}
                 <input
+                    ref={ref}
                     className={`
                         w-full rounded-[20px] transition-colors outline-none focus:ring-2 text-sm font-bold
                         ${Icon ? 'pl-14' : 'px-6'} 
@@ -31,6 +32,9 @@ const Input = ({ label, error, className = '', icon: Icon, dark = false, ...prop
             {error && <p className="text-rose-500 text-[10px] font-black uppercase tracking-widest ml-2">{error}</p>}
         </div>
     );
-};
+});
 
+Input.displayName = 'Input';
+
+export { Input };
 export default Input;

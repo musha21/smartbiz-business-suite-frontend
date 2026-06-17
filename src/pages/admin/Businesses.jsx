@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toast } from 'react-toastify';
 import {
     Building2,
     Search,
@@ -45,10 +46,12 @@ const Businesses = () => {
     };
 
     const statusMutation = useMutation({
-        mutationFn: ({ id, isActive }) => {
-            return isActive ? businessService.disableBusiness(id) : businessService.enableBusiness(id);
+        mutationFn: ({ id, isActive, name }) => {
+            const config = { skipToast: true };
+            return isActive ? businessService.disableBusiness(id, config) : businessService.enableBusiness(id, config);
         },
         onSuccess: (data, variables) => {
+            toast.success(`${variables.name} ${variables.isActive ? 'disabled' : 'enabled'} successfully`);
             queryClient.invalidateQueries({ queryKey: ['admin-businesses'] });
             setActiveMenu(null);
         },
@@ -59,7 +62,7 @@ const Businesses = () => {
 
     const handleToggleStatus = (row) => {
         const isActive = getIsActive(row);
-        statusMutation.mutate({ id: row.id, isActive });
+        statusMutation.mutate({ id: row.id, isActive, name: row.name });
     };
 
     // Filtered businesses

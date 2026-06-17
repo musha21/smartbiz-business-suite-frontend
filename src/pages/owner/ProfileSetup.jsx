@@ -22,7 +22,7 @@ const profileSchema = z.object({
     address: z.string().min(5, 'Address is required'),
     industry: z.string().optional().or(z.literal('')),
     country: z.string().optional().or(z.literal('')),
-    currency: z.string().length(3, 'Currency must be 3 characters (e.g., LKR)'),
+    currency: z.string().min(1, 'Currency symbol is required').max(10, 'Max 10 characters'),
     invoicePrefix: z.string().min(1, 'Invoice prefix is required'),
     brandColor: z.string().regex(/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/, 'Must be a valid hex color').default('#6366f1'),
     brandTone: z.string().optional(),
@@ -36,6 +36,7 @@ const ProfileSetup = () => {
     const { isDarkMode } = useTheme();
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [logoPreview, setLogoPreview] = useState(null);
+    const [logoFile, setLogoFile] = useState(null);
 
     const {
         register,
@@ -56,8 +57,10 @@ const ProfileSetup = () => {
     const onSubmit = async (data) => {
         setIsSubmitting(true);
         try {
-            const payload = { ...data, logo: logoPreview };
-            const result = await profileService.createProfile(payload);
+            let result = await profileService.createProfile(data);
+            if (logoFile) {
+                result = await profileService.uploadLogo(logoFile);
+            }
             toast.success('Business profile created successfully!');
             updateProfileState(result);
             navigate('/dashboard');
@@ -72,6 +75,7 @@ const ProfileSetup = () => {
     const handleLogoChange = (e) => {
         const file = e.target.files[0];
         if (file) {
+            setLogoFile(file);
             const reader = new FileReader();
             reader.onloadend = () => {
                 setLogoPreview(reader.result);
@@ -211,11 +215,12 @@ const ProfileSetup = () => {
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-[9px] font-black uppercase tracking-widest text-slate-500 ml-1">Currency *</label>
+                                <label className="text-[9px] font-black uppercase tracking-widest text-slate-500 ml-1">Currency Symbol *</label>
                                 <div className="relative">
                                     <Coins className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
-                                    <input {...register('currency')} className={`w-full pl-11 pr-4 py-3.5 rounded-2xl text-xs font-bold outline-none border transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-white focus:border-indigo-500/50' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-indigo-500/50'}`} placeholder="LKR" />
+                                    <input {...register('currency')} maxLength={10} className={`w-full pl-11 pr-4 py-3.5 rounded-2xl text-xs font-bold outline-none border transition-all ${isDarkMode ? 'bg-white/5 border-white/5 text-white focus:border-indigo-500/50' : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-indigo-500/50'}`} placeholder="e.g. Rs. or $ or LKR" />
                                 </div>
+                                <p className="text-[9px] text-slate-500 ml-1">1–10 characters (e.g. Rs., $, LKR, €)</p>
                                 {errors.currency && <p className="text-[9px] text-rose-500 font-bold ml-1">{errors.currency.message}</p>}
                             </div>
 

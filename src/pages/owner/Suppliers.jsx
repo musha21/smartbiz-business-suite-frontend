@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { toast } from 'react-toastify';
 import {
     Plus,
     Search,
@@ -15,8 +16,11 @@ import {
     Activity,
     Target,
     Zap,
-    Download
+    Download,
+    Archive
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import {
     CircularProgress,
@@ -32,11 +36,10 @@ import { supplierService } from '../../api';
 
 // UI Components
 import Modal from '../../components/ui/Modal';
+import ConfirmArchiveDialog from '../../components/ui/ConfirmArchiveDialog';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import DataTable from '../../components/ui/DataTable';
-import Badge from '../../components/ui/Badge';
-
 
 // Validation Schema
 const supplierSchema = z.object({
@@ -48,11 +51,13 @@ const supplierSchema = z.object({
 
 const Suppliers = () => {
     const { isDarkMode } = useTheme();
+    const { user } = useAuth();
+    const isAdminOrOwner = user?.role === 'ADMIN' || user?.role === 'OWNER';
     const queryClient = useQueryClient();
     const [selectedSupplier, setSelectedSupplier] = useState(null);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
     const [activeMenu, setActiveMenu] = useState(null);
 
     const [searchInput, setSearchInput] = useState('');
@@ -95,8 +100,10 @@ const Suppliers = () => {
 
     // Create Mutation
     const createMutation = useMutation({
-        mutationFn: (data) => supplierService.createSupplier(data),
+        mutationFn: (data) => supplierService.createSupplier(data, { skipToast: true }),
         onSuccess: (data) => {
+            const supplierName = data?.name || 'Supplier';
+            toast.success(`${supplierName} has been successfully added`);
             queryClient.invalidateQueries({ queryKey: ['suppliers'] });
             handleCloseAddModal();
         },
@@ -107,8 +114,10 @@ const Suppliers = () => {
 
     // Update Mutation
     const updateMutation = useMutation({
-        mutationFn: ({ id, data }) => supplierService.updateSupplier(id, data),
+        mutationFn: ({ id, data }) => supplierService.updateSupplier(id, data, { skipToast: true }),
         onSuccess: (data) => {
+            const supplierName = data?.name || 'Supplier';
+            toast.success(`${supplierName} information has been updated`);
             queryClient.invalidateQueries({ queryKey: ['suppliers'] });
             handleCloseEditModal();
         },
@@ -118,16 +127,65 @@ const Suppliers = () => {
     });
 
     // Delete Mutation
-    const deleteMutation = useMutation({
-        mutationFn: (id) => supplierService.deleteSupplier(id),
-        onSuccess: (data) => {
-            queryClient.invalidateQueries({ queryKey: ['suppliers'] });
-            setIsDeleteModalOpen(false);
-            setActiveMenu(null);
-            setSelectedSupplier(null);
+    const archiveMutation = useMutation({
+        mutationFn: (id) => supplierService.archiveSupplier(id, { skipToast: true }),
+        onMutate: async (id) => {
+            // Optimistic removal — immediately hide the record from the list
+            await queryClient.cancelQueries({ queryKey: ['suppliers', 'active'] });
+            const previous = queryClient.getQueryData(['suppliers', 'active']);
+            queryClient.setQueryData(['suppliers', 'active'], (old) => {
+                if (!old) return old;
+                const list = Array.isArray(old) ? old : (old.content ?? old.data ?? []);
+                const filtered = list.filter((s) => s.id !== id);
+                return Array.isArray(old) ? filtered : { ...old, content: filtered, data: filtered };
+            });
+            return { previous };
         },
-        onError: (err) => {
-            // Handled globally
+        onSuccess: (_data, id) => {
+            queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+            setIsArchiveModalOpen(false);
+            setActiveMenu(null);
+            const supplierName = selectedSupplier?.name || 'Supplier';
+            setSelectedSupplier(null);
+            toast.success(`${supplierName} has been archived`);
+        },
+        onError: (err, _id, context) => {
+            // Roll back the optimistic removal
+            if (context?.previous) {
+                queryClient.setQueryData(['suppliers', 'active'], context.previous);
+            }
+            toast.error('Failed to archive supplier. Please try again.');
+        }
+    });
+
+    const deleteMutation = useMutation({
+        mutationFn: (id) => supplierService.deleteSupplier(id, { skipToast: true }),
+        onMutate: async (id) => {
+            // Optimistic removal — immediately hide the record from the list
+            await queryClient.cancelQueries({ queryKey: ['suppliers'] });
+            const previous = queryClient.getQueryData(['suppliers']);
+            queryClient.setQueryData(['suppliers'], (old) => {
+                if (!old) return old;
+                const list = Array.isArray(old) ? old : (old.content ?? old.data ?? []);
+                const filtered = list.filter((s) => s.id !== id);
+                return Array.isArray(old) ? filtered : { ...old, content: filtered, data: filtered };
+            });
+            return { previous };
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+            setIsArchiveModalOpen(false); // Changed from setIsDeleteModalOpen
+            setActiveMenu(null);
+            const supplierName = selectedSupplier?.name || 'Supplier';
+            setSelectedSupplier(null);
+            toast.success(`${supplierName} deleted successfully`);
+        },
+        onError: (err, _id, context) => {
+            // Roll back the optimistic removal
+            if (context?.previous) {
+                queryClient.setQueryData(['suppliers'], context.previous);
+            }
+            toast.error('Failed to delete supplier. Please try again.');
         }
     });
 
@@ -177,9 +235,9 @@ const Suppliers = () => {
     const onSubmitAdd = (data) => createMutation.mutate(data);
     const onSubmitEdit = (data) => updateMutation.mutate({ id: selectedSupplier.id, data });
 
-    const handleDelete = () => {
+    const handleArchive = () => {
         if (selectedSupplier) {
-            deleteMutation.mutate(selectedSupplier.id);
+            archiveMutation.mutate(selectedSupplier.id);
         }
     };
 
@@ -285,7 +343,17 @@ const Suppliers = () => {
                     <h1 className={`text-5xl font-black tracking-tighter italic uppercase leading-none ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                         Suppliers
                     </h1>
-                    <p className={`text-[10px] font-bold uppercase tracking-[0.2em] ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Manage your vendor relationships and supply chain</p>
+                    <div className="flex items-center gap-3">
+                        <p className={`text-[10px] font-bold uppercase tracking-[0.2em] ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>Manage your vendor relationships and supply chain</p>
+                        <span className={`w-1.5 h-1.5 rounded-full ${isDarkMode ? 'bg-white/10' : 'bg-slate-200'}`} />
+                        <Link
+                            to="/suppliers/archived"
+                            className={`text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 transition-colors ${isDarkMode ? 'text-amber-500/80 hover:text-amber-400' : 'text-amber-600 hover:text-amber-700'}`}
+                        >
+                            <Archive size={12} />
+                            View Archived
+                        </Link>
+                    </div>
                 </div>
                 <div className="flex gap-4">
                     <button
@@ -338,7 +406,7 @@ const Suppliers = () => {
                     dark={isDarkMode}
                     columns={columns}
                     data={filteredSuppliers}
-                    emptyMessage="No suppliers found."
+                    emptyMessage="No active suppliers found."
                     actions={(row) => (
                         <div className="relative" onClick={(e) => e.stopPropagation()}>
                             <button
@@ -363,13 +431,17 @@ const Suppliers = () => {
                                     >
                                         <Phone size={16} /> Call Supplier
                                     </button>
-                                    <div className={`h-px my-2 mx-4 ${isDarkMode ? 'bg-white/5' : 'bg-slate-50'}`} />
-                                    <button
-                                        onClick={() => { setIsDeleteModalOpen(true); setSelectedSupplier(row); setActiveMenu(null); }}
-                                        className={`w-full px-6 py-3.5 text-left flex items-center gap-3 transition-all font-black text-xs uppercase tracking-wider ${isDarkMode ? 'text-rose-400 hover:bg-rose-500/10' : 'text-rose-600 hover:bg-rose-50'}`}
-                                    >
-                                        <Trash2 size={16} /> Delete Supplier
-                                    </button>
+                                    {isAdminOrOwner && (
+                                        <>
+                                            <div className={`h-px my-2 mx-4 ${isDarkMode ? 'bg-white/5' : 'bg-slate-50'}`} />
+                                            <button
+                                                onClick={() => { setIsArchiveModalOpen(true); setSelectedSupplier(row); setActiveMenu(null); }}
+                                                className={`w-full px-6 py-3.5 text-left flex items-center gap-3 transition-all font-black text-xs uppercase tracking-wider ${isDarkMode ? 'text-amber-400 hover:bg-amber-500/10' : 'text-amber-600 hover:bg-amber-50'}`}
+                                            >
+                                                <Archive size={16} /> Archive Supplier
+                                            </button>
+                                        </>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -448,45 +520,15 @@ const Suppliers = () => {
                 </div>
             </Modal>
 
-            {/* Delete Modal */}
-            <Modal
-                isOpen={isDeleteModalOpen}
-                onClose={() => setIsDeleteModalOpen(false)}
-                title="Delete Supplier"
+            <ConfirmArchiveDialog
+                isOpen={isArchiveModalOpen}
+                onClose={() => setIsArchiveModalOpen(false)}
+                onConfirm={handleArchive}
+                isPending={archiveMutation.isPending}
+                entityName="Supplier"
+                entityLabel={selectedSupplier?.name}
                 dark={isDarkMode}
-                onSubmit={handleDelete}
-                footer={
-                    <div className="flex flex-col gap-3 w-full">
-                        <button
-                            type="submit"
-                            disabled={deleteMutation.isPending}
-                            className="bg-rose-600 text-white py-5 rounded-[24px] font-black text-xs uppercase tracking-widest hover:bg-rose-500 transition-all shadow-xl shadow-rose-600/20 active:scale-95"
-                        >
-                            {deleteMutation.isPending ? <CircularProgress size={16} color="inherit" /> : 'Confirm Delete'}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setIsDeleteModalOpen(false)}
-                            className={`font-black text-[10px] uppercase tracking-widest py-3 transition-colors ${isDarkMode ? 'text-slate-500 hover:text-white' : 'text-slate-400 hover:text-slate-600'}`}
-                        >
-                            Cancel
-                        </button>
-                    </div>
-                }
-            >
-                <div className="text-center py-6 space-y-6">
-                    <div className={`w-24 h-24 rounded-full flex items-center justify-center mx-auto border-2 relative ${isDarkMode ? 'bg-rose-500/10 border-rose-500/20' : 'bg-rose-50 border-rose-100'}`}>
-                        <Trash2 size={40} className="text-rose-500" />
-                        <div className={`absolute inset-0 blur-2xl opacity-10 ${isDarkMode ? 'bg-rose-500' : 'bg-rose-200'}`} />
-                    </div>
-                    <div className="space-y-2">
-                        <p className={`font-black uppercase italic text-xl tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Are you sure?</p>
-                        <p className={`text-xs font-bold uppercase tracking-widest leading-relaxed max-w-xs mx-auto ${isDarkMode ? 'text-slate-500' : 'text-slate-400'}`}>
-                            The profile for <span className="text-rose-400 font-black">{selectedSupplier?.name}</span> will be permanently deleted.
-                        </p>
-                    </div>
-                </div>
-            </Modal>
+            />
         </div>
     );
 };

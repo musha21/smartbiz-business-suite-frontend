@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { toast } from 'react-toastify';
 import {
     Plus,
     Search,
@@ -49,7 +50,9 @@ const addStockSchema = z.object({
         (val) => Number(val),
         z.number().positive('Quantity must be greater than 0')
     ),
+    expiryDate: z.string().optional().nullable(),
 });
+
 
 // ─── Helper: safely parse API array response ──────────────────────────────────
 const toArray = (data) => {
@@ -116,8 +119,9 @@ const Batches = () => {
         formState: { errors },
     } = useForm({
         resolver: zodResolver(addStockSchema),
-        defaultValues: { productId: '', batchNumber: '', qty: '' },
+        defaultValues: { productId: '', batchNumber: '', qty: '', expiryDate: '' },
     });
+
 
     useEffect(() => {
         if (selectedProductId) {
@@ -127,12 +131,15 @@ const Batches = () => {
 
     // ── Mutations ──────────────────────────────────────────────────────────────
     const addStockMutation = useMutation({
-        mutationFn: batchService.addStock,
+        mutationFn: (data) => batchService.addStock(data, { skipToast: true }),
         onSuccess: async (data) => {
+            const productName = selectedProduct?.name || 'Product';
+            toast.success(`New stock batch added for ${productName}`);
             await queryClient.invalidateQueries({ queryKey: ['batches'] });
             await queryClient.invalidateQueries({ queryKey: ['products'] });
             setIsAddModalOpen(false);
-            reset({ productId: Number(selectedProductId), batchNumber: '', qty: '' });
+            reset({ productId: Number(selectedProductId), batchNumber: '', qty: '', expiryDate: '' });
+
         },
         onError: (err) => {
             // Handled globally
@@ -140,8 +147,10 @@ const Batches = () => {
     });
 
     const deleteBatchMutation = useMutation({
-        mutationFn: batchService.deleteBatch,
+        mutationFn: (id) => batchService.deleteBatch(id, { skipToast: true }),
         onSuccess: async (data) => {
+            const batchNum = selectedBatch?.batchNumber || 'Batch';
+            toast.success(`Batch ${batchNum} has been deleted`);
             await queryClient.invalidateQueries({ queryKey: ['batches'] });
             await queryClient.invalidateQueries({ queryKey: ['products'] });
             setIsDeleteModalOpen(false);
@@ -218,6 +227,39 @@ const Batches = () => {
             }
         },
         {
+            key: 'expiryDate',
+            label: 'Expiry Status',
+            render: (val) => {
+                if (!val) return <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">No Expiry</span>;
+                
+                const expiry = new Date(val);
+                const today = new Date();
+                const diffDays = Math.ceil((expiry - today) / (1000 * 60 * 60 * 24));
+                
+                let variant = 'success';
+                let label = `Exp. ${new Date(val).toLocaleDateString()}`;
+                
+                if (diffDays < 0) {
+                    variant = 'danger';
+                    label = 'EXPIRED';
+                } else if (diffDays < 30) {
+                    variant = 'warning';
+                    label = 'EXPIRING SOON';
+                }
+                
+                return (
+                    <div className="flex flex-col gap-1">
+                        <Badge variant={variant} dark={isDarkMode}>{label}</Badge>
+                        {diffDays >= 0 && (
+                            <span className="text-[9px] font-bold text-slate-500 ml-1">
+                                {diffDays} days left
+                            </span>
+                        )}
+                    </div>
+                );
+            }
+        },
+        {
             key: 'createdAt',
             label: 'Added Date',
             render: (val) => (
@@ -228,6 +270,7 @@ const Batches = () => {
             )
         }
     ];
+
 
     if (isLoadingProducts) {
         return (
@@ -462,7 +505,15 @@ const Batches = () => {
                             error={errors.qty?.message}
                             placeholder="Enter quantity..."
                         />
+                        <Input
+                            dark={isDarkMode}
+                            label="Expiry Date (Optional)"
+                            type="date"
+                            {...register('expiryDate')}
+                            error={errors.expiryDate?.message}
+                        />
                     </div>
+
                 </div>
             </Modal>
 
